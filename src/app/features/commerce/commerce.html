@@ -1,0 +1,598 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }} · {{ pack().countryCode }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button class="secondary-btn" (click)="csv()">تصدير CSV</button
+      ><button class="primary-btn" (click)="open()">+ {{ action }}</button>
+    </div>
+  </div>
+  <div class="stats">
+    <article>
+      <span>{{
+        directory
+          ? vendor
+            ? 'الموردون'
+            : 'العملاء'
+          : quote
+            ? 'عروض الأسعار'
+            : vendor
+              ? 'فواتير الشراء'
+              : 'فواتير البيع'
+      }}</span
+      ><strong>{{ directory ? parties().length : docs().length }}</strong
+      ><small>{{ directory ? 'جهة تعامل مسجلة' : 'مستندات الشركة' }}</small>
+    </article>
+    <article>
+      <span>{{ quote ? 'قيمة العروض' : vendor ? 'إجمالي المشتريات' : 'إجمالي المبيعات' }}</span
+      ><strong>{{ gross() | mizanMoney }}</strong
+      ><small>{{ vatRate() > 0 ? currencyLabel() + ' شامل الضريبة' : currencyLabel() }}</small>
+    </article>
+    <article>
+      <span>{{ quote ? 'تم تحويلها' : vendor ? 'المدفوع للموردين' : 'المتحصلات' }}</span
+      ><strong class="green">{{ (quote ? gross() - due() : paid()) | mizanMoney }}</strong>
+      <div class="track">
+        <i [style.width.%]="gross() ? (100 * (gross() - due())) / gross() : 0"></i>
+      </div>
+    </article>
+    <article>
+      <span>{{ quote ? 'عروض مفتوحة' : vendor ? 'ذمم الموردين' : 'ذمم العملاء' }}</span
+      ><strong class="gold">{{ due() | mizanMoney }}</strong
+      ><small>{{ quote ? 'قابلة للتحويل إلى فاتورة' : 'الرصيد المتبقي بـ ' + pack().currencyCode }}</small>
+    </article>
+  </div>
+  <section class="panel">
+    <div class="tools">
+      <input
+        type="search"
+        [placeholder]="
+          directory ? 'بحث بالاسم أو الهاتف أو ' + pack().taxIdLabelAr : 'بحث بالرقم أو الاسم أو الصنف'
+        "
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+      @if (!directory) {
+        <div class="tabs">
+          @for (f of filters; track f) {
+            <button [class.active]="filter() === f" (click)="filter.set(f)">{{ f }}</button>
+          }
+        </div>
+      }
+    </div>
+    @if (directory) {
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>{{ vendor ? 'المورد' : 'العميل' }}</th>
+            <th>{{ pack().taxIdLabelAr }}</th>
+            <th>الهاتف</th>
+            <th>حد الائتمان</th>
+            <th>الرصيد الحالي</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of parties(); track p.id) {
+            @if (matches(p.name, p.phone, p.taxId)) {
+              <tr class="interactive" tabindex="0" (click)="show(p)" (keydown.enter)="show(p)">
+                <td [attr.data-label]="vendor ? 'المورد' : 'العميل'">{{ p.name }}</td>
+                <td [attr.data-label]="pack().taxIdLabelAr">
+                  <bdi dir="ltr">{{ p.taxId }}</bdi>
+                </td>
+                <td data-label="الهاتف"><bdi dir="ltr">{{ p.phone }}</bdi></td>
+                <td data-label="حد الائتمان">{{ p.limit | mizanMoney }}</td>
+                <td data-label="الرصيد الحالي">{{ balance(p) | mizanMoney }}</td>
+                <td data-label="الحالة">
+                  <span class="badge" [class.warn]="balance(p) > p.limit">{{
+                    balance(p) > p.limit ? 'تجاوز الحد' : 'نشط'
+                  }}</span>
+                </td>
+                <td data-label="إجراءات" class="actions-col">
+                  <div class="row-cell">
+                    <button
+                      type="button"
+                      class="btn-statement"
+                      (click)="$event.stopPropagation(); show(p)"
+                    >
+                      <svg lucideFileText [size]="14" strokeWidth="2" aria-hidden="true"></svg>
+                      <span>كشف حساب</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    } @else {
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>{{ quote ? 'رقم العرض' : 'رقم الفاتورة' }}</th>
+            <th>{{ vendor ? 'المورد' : 'العميل' }}</th>
+            <th>تاريخ الإصدار</th>
+            <th>الإجمالي</th>
+            <th>{{ quote ? 'صالح حتى' : 'المتبقي' }}</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of visible(); track d.id) {
+            <tr
+              class="interactive"
+              tabindex="0"
+              (click)="preview(d)"
+              (keydown.enter)="$event.target === $event.currentTarget && preview(d)"
+            >
+              <td [attr.data-label]="quote ? 'رقم العرض' : 'رقم الفاتورة'" class="gold">
+                <bdi>{{ d.number }}</bdi>
+              </td>
+              <td [attr.data-label]="vendor ? 'المورد' : 'العميل'">
+                {{ party(d.partyId).name }}<small>{{ d.center }}</small>
+              </td>
+              <td data-label="تاريخ الإصدار">{{ d.date }}</td>
+              <td data-label="الإجمالي">
+                <b>{{ d.total | mizanMoney }}</b>
+                @if (d.vat > 0) {
+                  <small>ضريبة {{ d.vat | mizanMoney }}</small>
+                } @else {
+                  <small>ضريبة 0%</small>
+                }
+              </td>
+              <td [attr.data-label]="quote ? 'صالح حتى' : 'المتبقي'">
+                {{ quote ? d.dueDate : ((d.total - d.paid) | mizanMoney) }}
+              </td>
+              <td data-label="الحالة">
+                <span
+                  class="badge"
+                  [class.info]="status(d) === 'مرحلة' || status(d) === 'ساري'"
+                  [class.amber]="status(d) === 'سداد جزئي'"
+                  [class.warn]="status(d) === 'متأخرة'"
+                  >{{ status(d) }}</span
+                >
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell">
+                  @if (quote && !d.converted) {
+                    <button
+                      type="button"
+                      class="btn-convert"
+                      (click)="$event.stopPropagation(); convert(d)"
+                    >
+                      تحويل إلى فاتورة
+                    </button>
+                  } @else if (d.converted) {
+                    <span class="converted-ref"><bdi>{{ d.converted }}</bdi></span>
+                  }
+                  <span class="row-tools">
+                    <button
+                      type="button"
+                      class="icon-action"
+                      title="معاينة"
+                      aria-label="معاينة"
+                      (click)="$event.stopPropagation(); preview(d)"
+                    >
+                      <svg lucideEye [size]="16" aria-hidden="true"></svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-action"
+                      title="طباعة"
+                      aria-label="طباعة"
+                      (click)="$event.stopPropagation(); printDoc(d)"
+                    >
+                      <svg lucidePrinter [size]="16" aria-hidden="true"></svg>
+                    </button>
+                    @if (!quote && !vendor) {
+                      <button
+                        type="button"
+                        class="icon-action wa"
+                        title="إرسال واتساب"
+                        aria-label="إرسال واتساب"
+                        (click)="$event.stopPropagation(); openInvoiceWa(d)"
+                      >
+                        <svg lucideMessageCircle [size]="16" aria-hidden="true"></svg>
+                      </button>
+                    }
+                    @if (!quote) {
+                      <button
+                        type="button"
+                        class="icon-action danger"
+                        [title]="vendor ? 'مرتجع / إشعار مدين' : 'مرتجع / إشعار دائن'"
+                        [attr.aria-label]="vendor ? 'مرتجع / إشعار مدين' : 'مرتجع / إشعار دائن'"
+                        (click)="$event.stopPropagation(); openReturn(d)"
+                      >
+                        <svg lucideRotateCcw [size]="16" aria-hidden="true"></svg>
+                      </button>
+                    }
+                  </span>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="hint">لا توجد نتائج مطابقة</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+  @if (modal() === 'add') {
+    <app-sheet [heading]="action" (closed)="close()"
+      ><div class="stack">
+        @if (directory) {
+          <label
+            >{{ vendor ? 'اسم المورد' : 'اسم العميل' }}<input [(ngModel)]="person.name"
+          /></label>
+          <label>{{ pack().taxIdLabelAr }}<input [(ngModel)]="person.taxId" /></label>
+          <label>رقم الهاتف<input type="tel" [(ngModel)]="person.phone" /></label>
+          <label>حد الائتمان ({{ symbol() }})<input type="number" [step]="moneyStep()" [(ngModel)]="person.limit" /></label>
+        } @else {
+          <div class="columns">
+            <div class="field"><span>{{ vendor ? 'المورد' : 'العميل'
+              }}</span><app-combobox [label]="vendor ? 'المورد' : 'العميل'" [options]="partyOptions()" [(ngModel)]="partyId" searchPlaceholder="ابحث بالاسم..." /></div>
+            <div class="field"><span>مركز التكلفة</span><app-combobox label="مركز التكلفة" [options]="opts(book().centers)" [(ngModel)]="center" /></div>
+          </div>
+          <div class="columns">
+            <div class="field">
+              <span>العملة</span>
+              <app-combobox label="العملة" [options]="currencyOptions()" [(ngModel)]="currency" />
+            </div>
+            <div class="field">
+              <span>المستودع {{ vendor ? 'المستلم' : 'المصروف منه' }}</span>
+              <app-combobox label="المستودع" [options]="sellableWarehouseOptions()" [(ngModel)]="warehouseId" />
+            </div>
+          </div>
+          <div class="summary" style="padding: 8px 12px; border-radius: 8px; font-size: 12.5px">
+            @if (currency === pack().currencyCode) {
+              <b>سعر الصرف: 1.00</b> <small>العملة الأساسية ({{ symbol() }})</small>
+            } @else {
+              <b class="gold">1 {{ currency }} = {{ activeRate() }} {{ symbol() }}</b>
+            }
+          </div>
+          @if (vendor) {
+            <small>تضاف البنود إلى المستودع المحدد ويُعاد احتساب متوسط التكلفة المرجح تلقائياً.</small>
+          } @else if (!quote) {
+            <small>يُخصم المخزون تلقائياً وتُرحّل تكلفة البضاعة المباعة (5101 / 1301) عند الاعتماد.</small>
+          }
+          <div class="pair">
+            <h2>البنود</h2>
+            <small>{{ t.date() }} · {{ currencyLabel() }}</small>
+          </div>
+          @for (item of items; track item; let i = $index) {
+            @let prod = productByName(item.name);
+            <div class="item">
+              <div class="field"><span>الصنف أو الخدمة</span><app-combobox [allowCustom]="true" label="الصنف أو الخدمة" placeholder="اختر أو اكتب صنفاً" searchPlaceholder="ابحث أو اكتب اسم الصنف..." [options]="productOptions()" [ngModel]="item.name" (ngModelChange)="item.name = $event; price(item)" /></div>
+              <label>الوحدة
+                <select [ngModel]="item.uom || prod?.baseUom || 'قطعة'" (ngModelChange)="onLineUomChange(item, $event)" [disabled]="!prod?.secondaryUom">
+                  <option [value]="prod?.baseUom || 'قطعة'">{{ prod?.baseUom || 'قطعة' }}</option>
+                  @if (prod?.secondaryUom) {
+                    <option [value]="prod?.secondaryUom">{{ prod?.secondaryUom }} (×{{ prod?.uomFactor }})</option>
+                  }
+                </select>
+              </label>
+              <label>الكمية<input type="number" min="1" [(ngModel)]="item.qty" /></label>
+              <label>سعر الوحدة<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="item.price" /></label>
+              <button
+                class="close red"
+                [disabled]="items.length === 1"
+                (click)="items.splice(i, 1)"
+                aria-label="حذف بند"
+              >
+                ×
+              </button>
+              @if ((item.uomFactor ?? 1) > 1 && prod) {
+                <span class="uom-hint">
+                  سيتم {{ vendor ? 'إضافة' : 'خصم' }} <strong>{{ item.qty * (item.uomFactor ?? 1) }}</strong> {{ prod.baseUom || 'وحدة أساسية' }} من المستودع
+                </span>
+              }
+            </div>
+          }
+          <button class="quiet" (click)="addLine()">+ إضافة بند</button>
+          <div class="summary">
+            <div class="pair">
+              <span>صافي المبلغ</span><b>{{ money(total().subtotal) }}</b>
+            </div>
+            <div class="pair">
+              <span>ضريبة القيمة المضافة {{ vatRate() }}%</span><b>{{ money(total().vat) }}</b>
+            </div>
+            <div class="pair gold">
+              <b>الإجمالي ({{ currency }})</b><strong>{{ money(total().total) }} {{ currency === pack().currencyCode ? symbol() : currency }}</strong>
+            </div>
+            @if (currency !== pack().currencyCode) {
+              <div class="pair">
+                <small>المعادل للترحيل في الأستاذ العام</small>
+                <b class="green">{{ round(total().total * activeRate()) | mizanMoney }}</b>
+              </div>
+            }
+          </div>
+        }
+        <button class="primary-full" (click)="save()">
+          {{ directory ? 'حفظ البيانات' : quote ? 'حفظ عرض السعر' : 'حفظ وترحيل الفاتورة' }}
+        </button>
+      </div></app-sheet
+    >
+  }
+  @if (modal() === 'statement' && client) {
+    <app-sheet [heading]="vendor ? 'كشف حساب مورد' : 'كشف حساب عميل'" (closed)="close()">
+      <div class="stack">
+        <div class="pair">
+          <div>
+            <h2>{{ client.name }}</h2>
+            <small><bdi dir="ltr">{{ client.phone }}</bdi> · <bdi dir="ltr">{{ client.taxId }}</bdi></small>
+          </div>
+          @if (!vendor) {
+            <button type="button" class="btn-whatsapp" (click)="openStatementWa(client)">
+              <svg lucideMessageCircle [size]="15"></svg> إرسال واتساب
+            </button>
+          }
+        </div>
+        <div class="summary">
+          الرصيد المستحق<strong class="figure">{{ balance(client) | mizanMoney }}</strong>
+        </div>
+        @for (r of statement(client); track r.ref) {
+          <div class="row-item pair">
+            <div>
+              <bdi>{{ r.ref }}</bdi
+              ><small>　{{ r.date }}</small>
+            </div>
+            <div>
+              <b [class.green]="r.amount < 0"
+                ><bdi>{{ money(r.amount) }}</bdi></b
+              ><br /><small>الرصيد {{ money(r.balance) }}</small>
+            </div>
+          </div>
+        } @empty {
+          <small>تم فتح الحساب برصيد صفري</small>
+        }
+      </div></app-sheet
+    >
+  }
+
+  @if (modal() === 'preview' && selected) {
+    @let d = selected;
+    @let bi = bilingualInvoice();
+    <app-sheet [paper]="true" heading="معاينة المستند" (closed)="close()"
+      ><div class="stack">
+        <article class="print-sheet a4-invoice">
+          <header class="inv-header">
+            <div class="inv-brand">
+              <div class="inv-logo" [style.border]="'2px solid ' + company().color">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                  <path d="M12 3L4 7.5v9L12 21l8-4.5v-9L12 3z" />
+                  <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+                </svg>
+              </div>
+              <div class="inv-brand-copy">
+                <h2>{{ company().name }}</h2>
+                @if (bi && company().nameEn) {
+                  <p style="font-weight: 600; color: #334155">{{ company().nameEn }}</p>
+                }
+                <p>{{ company().address }}</p>
+                @if (bi && company().addressEn) {
+                  <p>{{ company().addressEn }}</p>
+                }
+                <p>
+                  {{ bi ? 'س.ت / CR:' : 'س.ت:' }} <bdi dir="ltr">{{ commercialReg() }}</bdi>
+                  · {{ bi ? pack().taxIdLabelAr + ' / ' + pack().taxIdLabelEn : pack().taxIdLabelAr }}:
+                  <bdi dir="ltr">{{ company().taxId }}</bdi>
+                </p>
+              </div>
+            </div>
+            <div class="inv-title-box">
+              <div class="inv-doc-type">
+                {{ docHeadingAr() }}
+                @if (bi) {
+                  <span style="display: block; font-size: 11px; color: #475569">{{ docHeadingEn() }}</span>
+                }
+              </div>
+              @if (!bi) {
+                <div class="inv-doc-sub">{{ docHeadingEn() }}</div>
+              }
+              <div class="inv-meta-row">
+                <span>{{ bi ? 'رقم المستند / No.' : 'رقم المستند' }}</span><b><bdi dir="ltr">{{ d.number }}</bdi></b>
+              </div>
+              <div class="inv-meta-row">
+                <span>{{ bi ? 'التاريخ / Issue Date' : 'تاريخ الإصدار' }}</span><b><bdi dir="ltr">{{ d.date }}</bdi></b>
+              </div>
+              <div class="inv-meta-row">
+                <span>{{ quote ? (bi ? 'صالح حتى / Valid Until' : 'صالح حتى') : (bi ? 'الاستحقاق / Due Date' : 'تاريخ الاستحقاق') }}</span><b><bdi dir="ltr">{{ d.dueDate }}</bdi></b>
+              </div>
+              <div class="inv-status-row">
+                <span
+                  class="inv-pill"
+                  [class.info]="status(d) === 'مرحلة' || status(d) === 'ساري'"
+                  [class.amber]="status(d) === 'سداد جزئي'"
+                  [class.warn]="status(d) === 'متأخرة'"
+                  >{{ status(d) }}</span
+                >
+              </div>
+            </div>
+          </header>
+
+          <section class="inv-info-grid">
+            <div class="inv-card">
+              <h3>{{ vendor ? (bi ? 'بيانات المورد / Vendor Details' : 'بيانات المورد') : (bi ? 'بيانات العميل / Customer Details' : 'بيانات العميل') }}</h3>
+              <p><span>{{ bi ? 'الاسم / Name' : 'الاسم' }}</span><b>{{ party(d.partyId).name }}</b></p>
+              <p><span>{{ bi ? pack().taxIdLabelAr + ' / Tax ID' : pack().taxIdLabelAr }}</span><b><bdi dir="ltr">{{ party(d.partyId).taxId }}</bdi></b></p>
+              <p><span>{{ bi ? 'الهاتف / Phone' : 'الهاتف' }}</span><b><bdi dir="ltr">{{ party(d.partyId).phone }}</bdi></b></p>
+              <p><span>{{ bi ? 'الحد الائتماني / Credit Limit' : 'الحد الائتماني' }}</span><b>{{ party(d.partyId).limit | mizanMoney }}</b></p>
+            </div>
+            <div class="inv-card">
+              <h3>{{ bi ? 'تفاصيل الفاتورة / Invoice Info' : 'تفاصيل الفاتورة' }}</h3>
+              <p><span>{{ bi ? 'المرجع / Reference' : 'المرجع' }}</span><b><bdi dir="ltr">{{ d.number }}</bdi></b></p>
+              <p><span>{{ bi ? 'شروط السداد / Terms' : 'شروط السداد' }}</span><b>{{ paymentTerms(d) }}</b></p>
+              <p><span>{{ bi ? 'العملة / Currency' : 'العملة' }}</span><b>{{ pack().currencyNameAr }} · {{ pack().currencyCode }}</b></p>
+              <p><span>{{ bi ? 'الفرع / Branch' : 'الفرع / المركز' }}</span><b>{{ d.center }}</b></p>
+              <p><span>{{ bi ? 'أصدرها / Issued By' : 'أصدرها' }}</span><b>{{ book().users[0].name }}</b></p>
+            </div>
+          </section>
+
+          <table class="inv-table">
+            <thead>
+              <tr>
+                <th class="idx-col">#</th>
+                <th>{{ bi ? 'الصنف / Description' : 'الصنف / البيان' }}</th>
+                <th class="num-col">{{ bi ? 'الكمية / Qty' : 'الكمية' }}</th>
+                <th class="num-col">{{ bi ? 'السعر / Price' : 'سعر الوحدة' }}</th>
+                <th class="num-col">{{ bi ? 'الخصم / Disc.' : 'الخصم' }}</th>
+                <th class="num-col">{{ bi ? 'الضريبة / VAT (' + vatRate() + '%)' : 'ضريبة ' + vatRate() + '%' }}</th>
+                <th class="num-col">{{ bi ? 'الإجمالي / Total' : 'الإجمالي' }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (i of d.items; track $index) {
+                <tr>
+                  <td class="idx-col">{{ $index + 1 }}</td>
+                  <td>{{ i.name }}</td>
+                  <td class="num-col">{{ i.qty }}</td>
+                  <td class="num-col">{{ money(i.price) }}</td>
+                  <td class="num-col">{{ money(0) }}</td>
+                  <td class="num-col">{{ money(lineVat(i)) }}</td>
+                  <td class="num-col"><b>{{ money(lineTotal(i)) }}</b></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+
+          <section class="inv-bottom">
+            <div class="inv-meta-col">
+              @if (!quote && !vendor) {
+                @if (pack().eInvoicingProvider === 'ZATCA') {
+                  <div class="inv-eta">
+                    <div class="inv-qr" aria-label="ZATCA Phase 2 TLV QR">
+                      <svg viewBox="0 0 21 21" shape-rendering="crispEdges">
+                        <rect width="21" height="21" fill="#ffffff" />
+                        @for (c of docQr(d); track $index) {
+                          <rect [attr.x]="c.x" [attr.y]="c.y" width="1" height="1" fill="#0f172a" />
+                        }
+                      </svg>
+                    </div>
+                    <div class="inv-eta-info">
+                      <span class="inv-pill">ZATCA Phase 2 · فاتورة</span>
+                      <strong>رمز الاستجابة السريعة (TLV Base64)</strong>
+                      <small>UUID: <bdi dir="ltr">{{ docUuid(d) }}</bdi></small>
+                    </div>
+                  </div>
+                } @else if (pack().eInvoicingProvider === 'ETA' && company().modules.eInvoicing) {
+                  <div class="inv-eta">
+                    <div class="inv-qr" aria-label="رمز الاستجابة السريعة للفاتورة الإلكترونية">
+                      <svg viewBox="0 0 21 21" shape-rendering="crispEdges">
+                        <rect width="21" height="21" fill="#ffffff" />
+                        @for (c of docQr(d); track $index) {
+                          <rect [attr.x]="c.x" [attr.y]="c.y" width="1" height="1" fill="#0f172a" />
+                        }
+                      </svg>
+                    </div>
+                    <div class="inv-eta-info">
+                      <span class="inv-pill">معتمدة للفاتورة الإلكترونية</span>
+                      <strong>منظومة الفاتورة الإلكترونية المصرية (ETA)</strong>
+                      <small>UUID: <bdi dir="ltr">{{ docUuid(d) }}</bdi></small>
+                    </div>
+                  </div>
+                } @else if (pack().countryCode === 'KW') {
+                  <div class="inv-eta">
+                    <div class="inv-eta-info">
+                      <span class="inv-pill info">Commercial Invoice · فاتورة تجارية</span>
+                      <strong>موثقة وفق النظام التجاري لدولة الكويت</strong>
+                      <small>الترخيص: <bdi dir="ltr">{{ company().taxId }}</bdi> · ضريبة القيمة المضافة: 0%</small>
+                    </div>
+                  </div>
+                }
+              }
+              <div class="inv-words">
+                <span>{{ bi ? 'المبلغ بالحروف: ' : 'تفقيد المبلغ بالحروف: ' }}</span><b>{{ words(d.total) }}</b>
+                @if (bi) {
+                  <div style="margin-top: 3px; font-size: 10.5px; color: #475569; direction: ltr; text-align: start">{{ wordsEn(d.total) }}</div>
+                }
+              </div>
+              <p class="inv-notes">{{ invoiceNote() }}</p>
+            </div>
+            <div class="inv-totals">
+              <div class="inv-total-row">
+                <span>{{ bi ? 'المجموع قبل الضريبة / Subtotal' : 'الإجمالي قبل الضريبة' }}</span><b>{{ d.subtotal | mizanMoney }}</b>
+              </div>
+              <div class="inv-total-row">
+                <span>{{ bi ? 'الخصم / Discount' : 'الخصم' }}</span><b>{{ 0 | mizanMoney }}</b>
+              </div>
+              <div class="inv-total-row">
+                <span>{{ bi ? 'ضريبة القيمة المضافة / VAT (' + vatRate() + '%)' : 'ضريبة القيمة المضافة (' + vatRate() + '%)' }}</span><b>{{ d.vat | mizanMoney }}</b>
+              </div>
+              <div class="inv-total-row grand">
+                <span>{{ bi ? 'الإجمالي المستحق / Total Due' : 'الإجمالي المستحق' }}</span><b>{{ d.total | mizanMoney }}</b>
+              </div>
+              @if (!quote) {
+                <div class="inv-total-row">
+                  <span>{{ bi ? 'المدفوع / Paid' : 'المدفوع' }}</span><b>{{ d.paid | mizanMoney }}</b>
+                </div>
+                <div class="inv-total-row" [class.due]="d.total - d.paid > 0">
+                  <span>{{ bi ? 'المتبقي / Balance Due' : 'المتبقي' }}</span><b>{{ (d.total - d.paid) | mizanMoney }}</b>
+                </div>
+              }
+            </div>
+          </section>
+
+          <footer class="inv-footer">
+            <div class="inv-sigs">
+              <div>{{ bi ? 'توقيع المستلم / Receiver Signature' : 'توقيع المستلم' }}</div>
+              <div>{{ bi ? 'توقيع المحاسب وختم الشركة / Authorized Stamp' : 'توقيع المحاسب / ختم الشركة' }}</div>
+            </div>
+            <div class="inv-tagline">
+              صادرة عبر نظام ميزان السحابي للمحاسبة · Mizan Cloud Accounting
+            </div>
+          </footer>
+        </article>
+        <div class="no-print stack">
+          <div class="pair" style="align-items: center">
+            <span class="bi-toggle">فاتورة ثنائية اللغة AR/EN</span>
+            <button
+              type="button"
+              class="switch"
+              role="switch"
+              [class.on]="bilingualInvoice()"
+              [attr.aria-checked]="bilingualInvoice()"
+              aria-label="فاتورة ثنائية اللغة AR/EN"
+              (click)="bilingualInvoice.set(!bilingualInvoice())"
+            ></button>
+          </div>
+          @if (!quote && d.total > d.paid) {
+            <div class="columns">
+              <div class="field"><span>حساب التسوية</span><app-combobox label="حساب التسوية" [options]="settleOptions()" [(ngModel)]="account" /></div>
+              <label>المبلغ ({{ symbol() }})<input type="number" [step]="moneyStep()" [(ngModel)]="amount" /></label>
+            </div>
+          }
+          <div class="button-row">
+            <button class="secondary-btn" (click)="print(d.number)">طباعة A4</button>
+            @if (!quote && !vendor) {
+              <button type="button" class="btn-whatsapp" (click)="openInvoiceWa(d)">
+                <svg lucideMessageCircle [size]="15"></svg> إرسال واتساب
+              </button>
+            }
+            @if (quote && !d.converted) {
+              <button class="primary-btn" (click)="convert(d)">تحويل إلى فاتورة</button>
+            }
+            @if (!quote && d.total > d.paid) {
+              <button class="primary-btn" (click)="collect()">
+                {{ vendor ? 'تسجيل سداد' : 'تسجيل تحصيل' }}
+              </button>
+            }
+          </div>
+        </div>
+      </div></app-sheet
+    >
+  }
+  @if (waOpen()) {
+    <app-whatsapp-modal
+      [heading]="waHeading()"
+      [phone]="waPhone()"
+      [message]="waMessage()"
+      (closed)="waOpen.set(false)"
+    />
+  }
+</div>

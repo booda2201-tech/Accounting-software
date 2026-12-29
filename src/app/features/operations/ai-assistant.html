@@ -1,0 +1,99 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary-btn" (click)="ocrOpen.set(true)">
+        <svg lucideScanLine [size]="16"></svg> مسح فاتورة بالذكاء الاصطناعي (OCR)
+      </button>
+    </div>
+  </div>
+
+  @if (alerts().length) {
+    <section class="ai-alerts" aria-label="التنبيهات الذكية">
+      @for (al of alerts(); track al.title) {
+        <article class="ai-alert" [class.is-warn]="al.tone === 'warn'" [class.is-amber]="al.tone === 'amber'">
+          <div class="ai-alert-head">
+            <span class="badge" [class.warn]="al.tone === 'warn'" [class.amber]="al.tone === 'amber'">
+              <svg lucideAlertTriangle [size]="12"></svg> تنبيه ذكي
+            </span>
+          </div>
+          <h3>{{ al.title }}</h3>
+          <p>{{ al.detail }}</p>
+          <a class="ai-alert-cta" [routerLink]="al.route">{{ al.cta }} ←</a>
+        </article>
+      }
+    </section>
+  }
+
+  <section class="panel ai-chat-panel">
+    <div class="ai-chat-head">
+      <div class="ai-chat-title">
+        <span class="ai-bot-badge">
+          <svg lucideBot [size]="18"></svg>
+        </span>
+        <div>
+          <h2>محادثة المستشار المالي الذكي (CFO Copilot)</h2>
+          <small>إجابات لحظية مبنية على الأستاذ العام والفواتير والخزينة</small>
+        </div>
+      </div>
+      <span class="badge">تحليل مباشر لبيانات الشركة</span>
+    </div>
+
+    <div class="ai-messages">
+      @for (m of messages(); track $index) {
+        <div class="ai-msg" [class.is-ai]="m.role === 'ai'" [class.is-user]="m.role === 'user'">
+          @if (m.role === 'ai') {
+            <span class="ai-msg-avatar" aria-hidden="true">
+              <svg lucideSparkles [size]="14"></svg>
+            </span>
+          }
+          <div class="ai-msg-bubble">
+            <div class="ai-msg-meta">
+              <span class="ai-msg-sender">{{ m.role === 'ai' ? 'مساعد ميزان الذكي' : 'أنت' }}</span>
+              @if (m.metric) {
+                <span class="badge info numeric">{{ m.metric }}</span>
+              }
+            </div>
+            <p>{{ m.text }}</p>
+            @if (m.link) {
+              <a class="ai-msg-link" [routerLink]="m.link.route">{{ m.link.label }} ←</a>
+            }
+          </div>
+        </div>
+      }
+    </div>
+
+    <div class="ai-composer-area">
+      <div class="ai-suggestions">
+        @for (s of suggestions; track s) {
+          <button type="button" class="ai-chip" (click)="ask(s)">
+            <svg lucideSparkles [size]="13"></svg>
+            <span>{{ s }}</span>
+          </button>
+        }
+      </div>
+
+      <form class="ai-composer" (submit)="$event.preventDefault(); ask()">
+        <input
+          type="text"
+          placeholder="اسأل عن السيولة، العملاء المتأخرين، الأرباح، أو توقعات التدفق..."
+          [ngModel]="prompt()"
+          name="prompt"
+          (ngModelChange)="prompt.set($event)"
+        />
+        <button type="submit" class="primary-btn" [disabled]="!prompt().trim()">
+          <svg lucideSend [size]="15"></svg>
+          <span>إرسال</span>
+        </button>
+      </form>
+    </div>
+  </section>
+
+  @if (ocrOpen()) {
+    <app-ocr-scanner (closed)="ocrOpen.set(false)" />
+  }
+</div>

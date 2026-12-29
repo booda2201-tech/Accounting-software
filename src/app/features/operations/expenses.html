@@ -1,0 +1,382 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button class="secondary-btn" (click)="csv()">تصدير CSV</button>
+      @if (kind === 'custody') {
+        <button class="primary-btn" (click)="openNewCustody()">
+          <svg lucidePlus [size]="16" strokeWidth="2"></svg> صرف عُهدة جديدة
+        </button>
+      } @else {
+        <button class="primary-btn" (click)="open()">
+          <svg lucidePlus [size]="16" strokeWidth="2"></svg> تسجيل مصروف
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (kind === 'expenses') {
+    <div class="stats">
+      <article>
+        <span>إجمالي مصروفات الشهر</span>
+        <strong>{{ totalMonth() | mizanMoney }}</strong>
+        <small>{{ t.selectedPeriod().name }}</small>
+      </article>
+      <article>
+        <span>مصروفات بانتظار الاعتماد</span>
+        <strong class="gold">{{ pendingTotal() | mizanMoney }}</strong>
+        <small>{{ pendingCount() }} بند بانتظار المراجعة</small>
+      </article>
+      <article>
+        <span>ضريبة قابلة للخصم ({{ vatRate() }}%)</span>
+        <strong class="green">{{ deductibleVat() | mizanMoney }}</strong>
+        <small>ضريبة مدخلات مسجلة</small>
+      </article>
+      <article>
+        <span>مصروفات العُهد</span>
+        <strong>{{ custodyExpenses() | mizanMoney }}</strong>
+        <small>مسوّاة من عُهد الموظفين</small>
+      </article>
+    </div>
+
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث برقم المصروف أو البيان أو الإيصال..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+        <div class="tabs">
+          @for (f of filters; track f) {
+            <button [class.active]="filter() === f" (click)="setFilter(f)">{{ f }}</button>
+          }
+        </div>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>الرقم</th>
+            <th>الحساب</th>
+            <th>البيان</th>
+            <th>مصدر الدفع</th>
+            <th>التاريخ</th>
+            <th>الإجمالي</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of pagedExpenses(); track e.id) {
+            <tr>
+              <td data-label="الرقم" class="gold"><bdi>{{ e.number }}</bdi></td>
+              <td data-label="الحساب">
+                {{ accountName(e.accountId) }}<small>{{ e.center }}</small>
+              </td>
+              <td data-label="البيان">
+                {{ e.notes }}<small>إيصال: <bdi>{{ e.receiptRef }}</bdi></small>
+              </td>
+              <td data-label="مصدر الدفع">{{ sourceLabel(e) }}</td>
+              <td data-label="التاريخ" class="numeric">{{ e.date }}</td>
+              <td data-label="الإجمالي">
+                <b>{{ e.total | mizanMoney }}</b>
+                @if (e.vat > 0) {
+                  <small>ضريبة {{ e.vat | mizanMoney }}</small>
+                }
+              </td>
+              <td data-label="الحالة">
+                <span class="badge" [class.amber]="e.status === 'بانتظار الاعتماد'">{{
+                  e.status
+                }}</span>
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell">
+                  @if (e.status === 'بانتظار الاعتماد') {
+                    <button type="button" class="pill-add" (click)="approve(e)">
+                      <svg lucideCheckCircle2 [size]="14"></svg> اعتماد
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="icon-action"
+                    title="معاينة"
+                    aria-label="معاينة"
+                    (click)="previewExpense(e)"
+                  >
+                    <svg lucideEye [size]="16" aria-hidden="true"></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="hint">لا توجد مصروفات مطابقة للبحث</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visibleExpenses().length" [page]="page()" (pageChange)="page.set($event)" label="مصروف" />
+    </section>
+
+    @if (modal() === 'expense') {
+      <app-sheet heading="تسجيل مصروف تشغيلي" (closed)="close()">
+        <div class="stack">
+          <div class="columns">
+            <div class="field">
+              <span>حساب المصروف</span>
+              <app-combobox
+                label="حساب المصروف"
+                [options]="expenseAccounts()"
+                [(ngModel)]="form.accountId"
+                searchPlaceholder="ابحث بالكود أو اسم الحساب"
+              />
+            </div>
+            <div class="field">
+              <span>مركز التكلفة</span>
+              <app-combobox
+                label="مركز التكلفة"
+                [options]="opts(book().centers)"
+                [(ngModel)]="form.center"
+              />
+            </div>
+          </div>
+          <div class="columns">
+            <label>المبلغ قبل الضريبة ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="form.amount" /></label>
+            <label>رقم الإيصال / المرجع<input [(ngModel)]="form.receiptRef" placeholder="RCP-..." /></label>
+          </div>
+          <div class="columns">
+            <div class="field">
+              <span>مصدر الدفع</span>
+              <app-combobox
+                label="مصدر الدفع"
+                [options]="paymentSources()"
+                [(ngModel)]="form.paymentSource"
+              />
+            </div>
+            @if (form.paymentSource === 'custody') {
+              <div class="field">
+                <span>عُهدة الموظف</span>
+                <app-combobox
+                  label="عُهدة الموظف"
+                  [options]="custodyOptions()"
+                  [(ngModel)]="form.custodyId"
+                />
+              </div>
+            }
+          </div>
+          <label>البيان والملاحظات<input [(ngModel)]="form.notes" placeholder="وصف المصروف التشغيلي" /></label>
+          <div class="pair">
+            <label><input type="checkbox" [(ngModel)]="form.vatIncluded" /> خاضع لضريبة القيمة المضافة {{ vatRate() }}%</label>
+            <label><input type="checkbox" [(ngModel)]="form.approveNow" /> اعتماد وترحيل القيد فوراً</label>
+          </div>
+          <div class="summary">
+            <div class="pair"><span>الصافي</span><b>{{ (form.amount || 0) | mizanMoney }}</b></div>
+            <div class="pair"><span>ضريبة {{ vatRate() }}%</span><b>{{ calcVat(form.amount, form.vatIncluded) | mizanMoney }}</b></div>
+            <div class="pair gold"><b>الإجمالي</b><strong>{{ calcTotal(form.amount, form.vatIncluded) | mizanMoney }}</strong></div>
+          </div>
+          <button class="primary-full" (click)="saveExpense()">
+            {{ form.approveNow ? 'حفظ وترحيل القيد' : 'حفظ بانتظار الاعتماد' }}
+          </button>
+        </div>
+      </app-sheet>
+    }
+
+    @if (modal() === 'preview' && selectedExpense; as e) {
+      <app-sheet [centered]="true" heading="تفاصيل المصروف" (closed)="close()">
+        <div class="stack">
+          <div class="pair">
+            <b class="gold"><bdi>{{ e.number }}</bdi></b>
+            <span class="badge" [class.amber]="e.status === 'بانتظار الاعتماد'">{{ e.status }}</span>
+          </div>
+          <div class="summary">
+            <div class="pair"><span>حساب المصروف</span><b>{{ accountName(e.accountId) }}</b></div>
+            <div class="pair"><span>مركز التكلفة</span><b>{{ e.center }}</b></div>
+            <div class="pair"><span>مصدر الدفع</span><b>{{ sourceLabel(e) }}</b></div>
+            <div class="pair"><span>الإيصال</span><b><bdi>{{ e.receiptRef }}</bdi></b></div>
+            <div class="pair"><span>التاريخ</span><b>{{ e.date }}</b></div>
+            <div class="pair"><span>الصافي</span><b>{{ e.amount | mizanMoney }}</b></div>
+            <div class="pair"><span>الضريبة</span><b>{{ e.vat | mizanMoney }}</b></div>
+            <div class="pair gold"><span>الإجمالي</span><b>{{ e.total | mizanMoney }}</b></div>
+          </div>
+          <small>{{ e.notes }}</small>
+          @if (e.status === 'بانتظار الاعتماد') {
+            <button class="primary-full" (click)="approve(e); close()">اعتماد وترحيل القيد</button>
+          }
+        </div>
+      </app-sheet>
+    }
+  } @else {
+    <div class="stats">
+      <article>
+        <span>إجمالي سقوف العُهد</span>
+        <strong>{{ totalCustodyLimit() | mizanMoney }}</strong>
+        <small>{{ book().custodies.length }} عُهد نشطة</small>
+      </article>
+      <article>
+        <span>المبالغ المصروفة</span>
+        <strong>{{ totalCustodyIssued() | mizanMoney }}</strong>
+        <small>حساب عُهد الموظفين (1105)</small>
+      </article>
+      <article>
+        <span>المصروفات المسوّاة</span>
+        <strong class="green">{{ totalCustodySettled() | mizanMoney }}</strong>
+        <div class="track">
+          <i [style.width.%]="totalCustodyIssued() ? (100 * totalCustodySettled()) / totalCustodyIssued() : 0"></i>
+        </div>
+      </article>
+      <article>
+        <span>الرصيد المتبقي</span>
+        <strong class="gold">{{ totalCustodyRemaining() | mizanMoney }}</strong>
+        <small>مستحق التسوية أو الرد</small>
+      </article>
+    </div>
+
+    <div class="stats">
+      @for (c of visibleCustodies(); track c.id) {
+        <article class="stack">
+          <div class="pair">
+            <div>
+              <h2>{{ c.employeeName }}</h2>
+              <small>{{ c.title }} · <bdi>{{ c.id }}</bdi></small>
+            </div>
+            <span class="badge info">{{ round(c.issued - c.settled) | mizanMoney }}</span>
+          </div>
+          <div class="track">
+            <i
+              [class.low]="c.limit > 0 && (c.issued - c.settled) / c.limit > 0.85"
+              [style.width.%]="c.limit ? (100 * (c.issued - c.settled)) / c.limit : 0"
+            ></i>
+          </div>
+          <div class="pair">
+            <small>سقف {{ money(c.limit) }}</small>
+            <small>مسوّى {{ money(c.settled) }}</small>
+          </div>
+          <div class="button-row">
+            <button type="button" class="pill-add" (click)="openTopup(c)">+ صرف تعزيز</button>
+            <button type="button" class="pill-out" (click)="openSettle(c)">تسوية عُهدة</button>
+          </div>
+        </article>
+      }
+    </div>
+
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث باسم الموظف أو الكود..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>الكود</th>
+            <th>الموظف</th>
+            <th>سقف العُهدة</th>
+            <th>المصروف</th>
+            <th>المسوّى</th>
+            <th>الرصيد المتبقي</th>
+            <th>آخر حركة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of pagedCustodies(); track c.id) {
+            <tr>
+              <td data-label="الكود" class="gold"><bdi>{{ c.id }}</bdi></td>
+              <td data-label="الموظف">{{ c.employeeName }}<small>{{ c.title }}</small></td>
+              <td data-label="سقف العُهدة">{{ c.limit | mizanMoney }}</td>
+              <td data-label="المصروف">{{ c.issued | mizanMoney }}</td>
+              <td data-label="المسوّى" class="green">{{ c.settled | mizanMoney }}</td>
+              <td data-label="الرصيد المتبقي"><b>{{ round(c.issued - c.settled) | mizanMoney }}</b></td>
+              <td data-label="آخر حركة" class="numeric">{{ c.lastDate }}</td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell stock-actions">
+                  <button type="button" class="pill-add" (click)="openTopup(c)">+ صرف</button>
+                  <button type="button" class="pill-out" (click)="openSettle(c)">تسوية</button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="hint">لا توجد عُهد مطابقة للبحث</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visibleCustodies().length" [page]="page()" (pageChange)="page.set($event)" label="عُهدة" />
+    </section>
+
+    @if (modal() === 'new-custody') {
+      <app-sheet [centered]="true" heading="صرف عُهدة جديدة" (closed)="close()">
+        <div class="stack">
+          <label>اسم الموظف<input [(ngModel)]="custodyForm.employeeName" placeholder="الاسم الكامل" /></label>
+          <label>المسمى الوظيفي<input [(ngModel)]="custodyForm.title" placeholder="مثال: مسؤول مشتريات" /></label>
+          <div class="columns">
+            <label>سقف العُهدة ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="custodyForm.limit" /></label>
+            <label>المبلغ المصروف ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="custodyForm.initialAmount" /></label>
+          </div>
+          <div class="field">
+            <span>حساب الصرف</span>
+            <app-combobox label="حساب الصرف" [options]="cashBankSources()" [(ngModel)]="custodyForm.source" />
+          </div>
+          <small>القيد التلقائي: مدين عُهد موظفين (1105) / دائن {{ custodyForm.source === 'cash' ? 'الصندوق الرئيسي' : primaryBankName() }}</small>
+          <button class="primary-full" (click)="saveNewCustody()">صرف وترحيل القيد</button>
+        </div>
+      </app-sheet>
+    }
+
+    @if (modal() === 'topup' && selectedCustody; as c) {
+      <app-sheet [centered]="true" [heading]="'تعزيز عُهدة · ' + c.employeeName" (closed)="close()">
+        <div class="stack">
+          <div class="summary">
+            <div class="pair"><span>الرصيد المتبقي حالياً</span><b>{{ round(c.issued - c.settled) | mizanMoney }}</b></div>
+            <div class="pair"><span>السقف المعتمد</span><b>{{ c.limit | mizanMoney }}</b></div>
+          </div>
+          <label>المبلغ الإضافي ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="topupForm.amount" /></label>
+          <div class="field">
+            <span>مصدر الصرف</span>
+            <app-combobox label="مصدر الصرف" [options]="cashBankSources()" [(ngModel)]="topupForm.source" />
+          </div>
+          <label>ملاحظات<input [(ngModel)]="topupForm.notes" placeholder="سبب التعزيز" /></label>
+          <button class="primary-full" (click)="saveTopup()">تأكيد الصرف وترحيل القيد</button>
+        </div>
+      </app-sheet>
+    }
+
+    @if (modal() === 'settle' && selectedCustody; as c) {
+      <app-sheet [heading]="'تسوية عُهدة · ' + c.employeeName" (closed)="close()">
+        <div class="stack">
+          <div class="summary">
+            <div class="pair"><span>الرصيد المتاح للتسوية</span><strong class="gold">{{ round(c.issued - c.settled) | mizanMoney }}</strong></div>
+          </div>
+          <div class="columns">
+            <div class="field">
+              <span>حساب المصروف</span>
+              <app-combobox label="حساب المصروف" [options]="expenseAccounts()" [(ngModel)]="settleForm.accountId" />
+            </div>
+            <div class="field">
+              <span>مركز التكلفة</span>
+              <app-combobox label="مركز التكلفة" [options]="opts(book().centers)" [(ngModel)]="settleForm.center" />
+            </div>
+          </div>
+          <div class="columns">
+            <label>مبلغ التسوية قبل الضريبة<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="settleForm.amount" /></label>
+            <label>رقم الفاتورة / الإيصال<input [(ngModel)]="settleForm.receiptRef" placeholder="RCP-..." /></label>
+          </div>
+          <label><input type="checkbox" [(ngModel)]="settleForm.vatIncluded" /> إضافة ضريبة قيمة مضافة {{ vatRate() }}%</label>
+          <label>البيان<input [(ngModel)]="settleForm.notes" placeholder="تفاصيل المصروف المسوّى" /></label>
+          <div class="summary">
+            <div class="pair"><span>إجمالي الخصم من العُهدة</span><strong>{{ calcTotal(settleForm.amount, settleForm.vatIncluded) | mizanMoney }}</strong></div>
+          </div>
+          <button class="primary-full" (click)="saveSettle()">اعتماد التسوية وترحيل القيد</button>
+        </div>
+      </app-sheet>
+    }
+  }
+</div>

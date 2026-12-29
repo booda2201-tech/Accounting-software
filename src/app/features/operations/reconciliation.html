@@ -1,0 +1,178 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button class="secondary-btn" (click)="openAdjustment()">
+        <svg lucidePlus [size]="16" strokeWidth="2"></svg> إثبات عمولة / فائدة بنكية
+      </button>
+      <button class="primary-btn" [disabled]="!matched()" (click)="approve()">
+        <svg lucideCheckCircle2 [size]="16"></svg> اعتماد التسوية البنكية
+      </button>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="columns">
+      <div class="field">
+        <span>الحساب البنكي</span>
+        <app-combobox
+          label="الحساب البنكي"
+          [options]="bankOptions()"
+          [ngModel]="bankAccountId()"
+          (ngModelChange)="bankAccountId.set($event)"
+        />
+      </div>
+      <div class="columns">
+        <label>
+          تاريخ كشف البنك
+          <input type="date" [ngModel]="statementDate()" (ngModelChange)="statementDate.set($event)" />
+        </label>
+        <label>
+          رصيد كشف البنك الفعلي ({{ symbol() }})
+          <input
+            type="number"
+            [step]="moneyStep()"
+            [ngModel]="statementBalance()"
+            (ngModelChange)="statementBalance.set(+$event || 0)"
+          />
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <div class="stats">
+    <article>
+      <span>الرصيد الدفتري الإجمالي</span>
+      <strong>{{ bookBalance() | mizanMoney }}</strong>
+      <small>المُطابق حالياً: {{ clearedBalance() | mizanMoney }}</small>
+    </article>
+    <article>
+      <span>رصيد كشف البنك</span>
+      <strong>{{ statementBalance() | mizanMoney }}</strong>
+      <small>حتى تاريخ {{ statementDate() }}</small>
+    </article>
+    <article>
+      <span>الفرق (Difference)</span>
+      <strong [class.green]="matched()" [class.red]="!matched()">{{ difference() | mizanMoney }}</strong>
+      <div class="pair">
+        <small>{{ matched() ? 'التسوية متطابقة وجاهزة للاعتماد ✓' : 'طابق الحركات للوصول إلى ' + money(0) }}</small>
+        @if (!matched()) {
+          <button type="button" class="link" (click)="syncBookToStatement()">مساواة بالمطابق</button>
+        }
+      </div>
+    </article>
+  </div>
+
+  <section class="panel">
+    <div class="tools">
+      <input
+        type="search"
+        placeholder="بحث برقم القيد أو المرجع أو البيان..."
+        [ngModel]="search()"
+        (ngModelChange)="setSearch($event)"
+      />
+      <div class="button-row">
+        <div class="tabs">
+          @for (f of ['الكل', 'مُطابق', 'معلّق']; track f) {
+            <button [class.active]="txFilter() === f" (click)="txFilter.set($any(f)); page.set(1)">{{ f }}</button>
+          }
+        </div>
+        <button type="button" class="quiet" (click)="selectAll()">تحديد الكل</button>
+        <button type="button" class="quiet" (click)="clearAll()">إلغاء التحديد</button>
+      </div>
+    </div>
+    <table class="responsive">
+      <thead>
+        <tr>
+          <th>مطابق</th>
+          <th>التاريخ</th>
+          <th>رقم القيد</th>
+          <th>المرجع</th>
+          <th>البيان</th>
+          <th>إيداع (مدين)</th>
+          <th>سحب (دائن)</th>
+          <th>الحالة</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (tx of pagedTx(); track tx.id) {
+          <tr class="interactive" (click)="toggle(tx.id)">
+            <td data-label="مطابق" (click)="$event.stopPropagation()">
+              <input
+                type="checkbox"
+                [checked]="isCleared(tx.id)"
+                (change)="toggle(tx.id)"
+                [attr.aria-label]="'مطابقة ' + tx.reference"
+              />
+            </td>
+            <td data-label="التاريخ" class="numeric">{{ tx.date }}</td>
+            <td data-label="رقم القيد" class="numeric">{{ tx.number }}</td>
+            <td data-label="المرجع" class="gold"><bdi>{{ tx.reference }}</bdi></td>
+            <td data-label="البيان">{{ tx.description }}</td>
+            <td data-label="إيداع" class="green">{{ tx.debit ? (tx.debit | mizanMoney) : '—' }}</td>
+            <td data-label="سحب" class="red">{{ tx.credit ? (tx.credit | mizanMoney) : '—' }}</td>
+            <td data-label="الحالة">
+              <span class="badge" [class.amber]="!isCleared(tx.id)">{{
+                isCleared(tx.id) ? 'مُطابق' : 'معلّق'
+              }}</span>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="8" class="hint">لا توجد حركات بنكية مطابقة للبحث</td></tr>
+        }
+      </tbody>
+    </table>
+    <app-pager [total]="visibleTx().length" [page]="page()" (pageChange)="page.set($event)" label="حركة" />
+  </section>
+
+  @if (book().reconciliations.length) {
+    <section class="panel">
+      <div class="section-title"><h2>سجل التسويات البنكية المعتمدة</h2></div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>المرجع</th>
+            <th>تاريخ الكشف</th>
+            <th>عدد الحركات المطابقة</th>
+            <th>رصيد الكشف</th>
+            <th>الحالة</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of book().reconciliations; track r.id) {
+            <tr>
+              <td data-label="المرجع" class="gold"><bdi>{{ r.id }}</bdi></td>
+              <td data-label="تاريخ الكشف" class="numeric">{{ r.statementDate }}</td>
+              <td data-label="الحركات">{{ r.clearedIds.length }} حركة</td>
+              <td data-label="رصيد الكشف">{{ r.statementBalance | mizanMoney }}</td>
+              <td data-label="الحالة"><span class="badge">{{ r.status }}</span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  @if (modal() === 'adj') {
+    <app-sheet [centered]="true" heading="إثبات عمولة أو فائدة بنكية" (closed)="close()">
+      <div class="stack">
+        <div class="field">
+          <span>نوع التسوية</span>
+          <app-combobox label="نوع التسوية" [options]="adjKinds" [(ngModel)]="adjForm.kind" />
+        </div>
+        <label>المبلغ ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="adjForm.amount" /></label>
+        <label>البيان<input [(ngModel)]="adjForm.description" placeholder="وصف الحركة البنكية" /></label>
+        <small>{{
+          adjForm.kind === 'fee'
+            ? 'القيد التلقائي: مدين عمولات ومصاريف بنكية (5205) / دائن ' + primaryBankName()
+            : 'القيد التلقائي: مدين ' + primaryBankName() + ' / دائن إيرادات أخرى (4201)'
+        }}</small>
+        <button class="primary-full" (click)="saveAdjustment()">ترحيل القيد البنكي</button>
+      </div>
+    </app-sheet>
+  }
+</div>

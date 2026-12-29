@@ -1,0 +1,1245 @@
+<div class="workspace inv-erp">
+  <div class="page-heading no-print">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>المخزون والمستودعات المتقدمة</h1>
+      <p>إدارة متعددة المستودعات، الوحدات المتعددة، التشغيلات والأرقام التسلسلية، الجرد، والربحية اللحظية</p>
+    </div>
+    <div class="actions">
+      <button class="secondary-btn" (click)="openGrn()">
+        <svg lucidePackagePlus [size]="15"></svg> إذن استلام (GRN)
+      </button>
+      <button class="secondary-btn" (click)="openIssue()">
+        <svg lucidePackageMinus [size]="15"></svg> إذن صرف
+      </button>
+      <button class="secondary-btn" (click)="openTransfer()">
+        <svg lucideArrowLeftRight [size]="15"></svg> تحويل مخزني
+      </button>
+      <button class="primary-btn" (click)="openNewProduct()">
+        <svg lucidePlus [size]="15"></svg> صنف جديد
+      </button>
+    </div>
+  </div>
+
+  <!-- 4 Executive KPI Cards -->
+  <div class="stats no-print">
+    <article>
+      <span>إجمالي قيمة المخزون (التكلفة)</span>
+      <strong>{{ (costingMethod() === 'fifo' ? fifoTotalValue() : totalStockValue()) | mizanMoney }}</strong>
+      <small>
+        {{ costingMethod() === 'fifo' ? 'تقييم FIFO محاكى' : 'المتوسط المرجح (WAC)' }} · يستثني مخزن الهوالك
+      </small>
+    </article>
+    <article>
+      <span>الأصناف النشطة</span>
+      <strong>{{ activeSkuCount() }}</strong>
+      <small>{{ multiUomCount() }} متعدد الوحدات · {{ bundleCount() }} باقة مجمّعة</small>
+    </article>
+    <article class="kpi-click" (click)="setTab('reorder')">
+      <span>نواقص تحت حد الطلب</span>
+      <strong [class.red]="lowStockItems().length > 0">{{ lowStockItems().length }}</strong>
+      <small>انقر لإنشاء أمر شراء تلقائي للنواقص</small>
+    </article>
+    <article class="kpi-click" (click)="setTab('tracking')">
+      <span>الهوالك وقريب الصلاحية</span>
+      <strong [class.gold]="riskValue() > 0">{{ riskValue() | mizanMoney }}</strong>
+      <small>
+        {{ nearOrExpiredBatches().length }} تشغيلة معرضة · هوالك {{ scrapWarehouseValue() | mizanMoney }}
+      </small>
+    </article>
+  </div>
+
+  <!-- 6 ERP Tabs -->
+  <div class="tabs inv-tabs no-print">
+    <button [class.active]="activeTab() === 'products'" (click)="setTab('products')">
+      <svg lucideBoxes [size]="14"></svg> الأصناف والباركود ({{ activeSkuCount() }})
+    </button>
+    <button [class.active]="activeTab() === 'warehouses'" (click)="setTab('warehouses')">
+      <svg lucideWarehouse [size]="14"></svg> المستودعات والهوالك ({{ warehouses().length }})
+    </button>
+    <button [class.active]="activeTab() === 'vouchers'" (click)="setTab('vouchers')">
+      <svg lucideArrowLeftRight [size]="14"></svg> حركات وأذونات المخزن
+      @if (inTransitCount() > 0) {
+        <span class="tab-pill warn">{{ inTransitCount() }} قيد النقل</span>
+      }
+    </button>
+    <button [class.active]="activeTab() === 'tracking'" (click)="setTab('tracking')">
+      <svg lucideLayers [size]="14"></svg> التشغيلة والصلاحية والتسلسل
+      @if (nearOrExpiredBatches().length > 0) {
+        <span class="tab-pill amber">{{ nearOrExpiredBatches().length }}</span>
+      }
+    </button>
+    <button [class.active]="activeTab() === 'stocktake'" (click)="setTab('stocktake')">
+      <svg lucideClipboardCheck [size]="14"></svg> الجرد والتسوية المخزنية
+    </button>
+    <button [class.active]="activeTab() === 'reorder'" (click)="setTab('reorder')">
+      <svg lucideTrendingUp [size]="14"></svg> إعادة الطلب والربحية
+    </button>
+  </div>
+
+  <!-- ==================== TAB 1: PRODUCTS, MULTI-UOM & BARCODES ==================== -->
+  @if (activeTab() === 'products') {
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث بالاسم، رمز الصنف SKU، الباركود، أو الفئة..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+        <div class="tool-group">
+          <div class="tabs compact-tabs">
+            @for (s of statusOptions; track s) {
+              <button [class.active]="stockStatus() === s" (click)="stockStatus.set(s); page.set(1)">
+                {{ s }}
+              </button>
+            }
+          </div>
+          <app-combobox
+            compact
+            label="المستودع"
+            [options]="warehouseFilterOpts()"
+            [ngModel]="filter()"
+            (ngModelChange)="setFilter($event)"
+          />
+          <button class="secondary-btn" (click)="exportProductsCsv()">
+            <svg lucideDownload [size]="14"></svg> CSV
+          </button>
+        </div>
+      </div>
+
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>SKU / الباركود</th>
+            <th>الصنف والوحدات والتتبع</th>
+            <th>المتاح / المحجوز</th>
+            <th>متوسط التكلفة</th>
+            <th>سعر البيع</th>
+            <th>الهامش</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of pagedProducts(); track p.sku) {
+            <tr>
+              <td data-label="SKU / الباركود">
+                <bdi class="mono">{{ p.sku }}</bdi>
+                <small class="muted-line"><bdi>{{ p.barcode || '—' }}</bdi></small>
+              </td>
+              <td data-label="الصنف">
+                <button class="link-title" (click)="openItemCard(p)">{{ p.name }}</button>
+                <div class="badge-row">
+                  @if (p.category) {
+                    <span class="mini-tag">{{ p.category }}</span>
+                  }
+                  @if (p.secondaryUom && p.uomFactor) {
+                    <span class="mini-tag uom">
+                      {{ p.baseUom || 'قطعة' }} · {{ p.secondaryUom }} = {{ p.uomFactor }}
+                    </span>
+                  } @else {
+                    <span class="mini-tag">{{ p.baseUom || 'قطعة' }}</span>
+                  }
+                  @if (p.trackingMode === 'batch') {
+                    <span class="mini-tag batch">تشغيلة وصلاحية</span>
+                  }
+                  @if (p.trackingMode === 'serial') {
+                    <span class="mini-tag serial">رقم تسلسلي</span>
+                  }
+                  @if (p.isBundle) {
+                    <span class="mini-tag bundle">باقة ({{ p.bundleComponents?.length || 0 }} مكونات)</span>
+                  }
+                </div>
+              </td>
+              <td data-label="المتاح / المحجوز">
+                <div class="qty-cell">
+                  <strong class="tabular">{{ p.qty }}</strong>
+                  @if (p.reservedQty) {
+                    <small class="reserved">محجوز: {{ p.reservedQty }}</small>
+                  }
+                </div>
+                <div class="track">
+                  <i
+                    [class.low]="!p.isBundle && p.qty <= p.minimum"
+                    [style.width.%]="p.minimum > 0 ? (100 * p.qty) / (p.minimum * 5) : 100"
+                  ></i>
+                </div>
+              </td>
+              <td data-label="متوسط التكلفة" class="tabular">{{ p.price | mizanMoney }}</td>
+              <td data-label="سعر البيع" class="tabular">{{ productSalePrice(p) | mizanMoney }}</td>
+              <td data-label="الهامش">
+                <span class="margin-pill" [class.high]="productMargin(p) >= 22">
+                  {{ productMargin(p) }}%
+                </span>
+              </td>
+              <td data-label="الحالة">
+                <span
+                  class="badge"
+                  [class.warn]="productStatus(p) === 'تحت حد الطلب'"
+                  [class.danger]="productStatus(p) === 'نفد'"
+                >
+                  {{ productStatus(p) }}
+                </span>
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-actions">
+                  <button type="button" class="icon-action" title="كارت الصنف التفصيلي" (click)="openItemCard(p)">
+                    <svg lucideFileText [size]="15"></svg>
+                  </button>
+                  <button type="button" class="icon-action" title="طباعة باركود" (click)="openBarcode(p)">
+                    <svg lucideBarcode [size]="15"></svg>
+                  </button>
+                  <button type="button" class="icon-action" title="تعديل الصنف" (click)="openEditProduct(p)">
+                    <svg lucidePencilLine [size]="15"></svg>
+                  </button>
+                  <button type="button" class="icon-action danger" title="تسجيل تالف / هوالك" (click)="openScrap(p)">
+                    <svg lucideTrash2 [size]="15"></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="empty">لا توجد أصناف مطابقة لخيارات البحث</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="filteredProducts().length" [pageSize]="pageSize" [page]="page()" (pageChange)="page.set($event)" />
+    </section>
+  }
+
+  <!-- ==================== TAB 2: WAREHOUSES & SCRAP ==================== -->
+  @if (activeTab() === 'warehouses') {
+    <div class="sub-header">
+      <p>يُستثنى مخزن الهوالك والتوالف تلقائياً من الرصيد القابل للبيع ومن عمليات نقاط البيع والفوترة.</p>
+      <div class="actions">
+        <button class="secondary-btn scrap-btn" (click)="openScrap()">
+          <svg lucideTrash2 [size]="15"></svg> تحويل للهوالك / إعدام تالف
+        </button>
+        <button class="primary-btn" (click)="openAddWarehouse()">
+          <svg lucidePlus [size]="15"></svg> إضافة مخزن جديد
+        </button>
+      </div>
+    </div>
+
+    <div class="wh-grid">
+      @for (w of warehouseCards(); track w.id) {
+        <article class="wh-card" [class.type-branch]="w.type === 'branch'" [class.type-van]="w.type === 'van'" [class.scrap-card]="!w.isSellable">
+          <div class="wh-head">
+            <div>
+              <span class="wh-code">{{ w.code }}</span>
+              <h3>{{ w.name }}</h3>
+            </div>
+            <span class="badge" [class.danger]="!w.isSellable" [class.info]="w.type === 'van'">
+              {{ whTypeLabel(w.type) }}
+            </span>
+          </div>
+          @if (!w.isSellable) {
+            <div class="scrap-notice">
+              <svg lucideAlertTriangle [size]="14"></svg>
+              مستثنى من المخزون القابل للبيع
+            </div>
+          }
+          <div class="wh-metrics">
+            <div>
+              <span>الأصناف</span>
+              <strong>{{ w.skuCount }}</strong>
+            </div>
+            <div>
+              <span>إجمالي الوحدات</span>
+              <strong>{{ w.totalUnits }}</strong>
+            </div>
+            <div>
+              <span>القيمة بالتكلفة</span>
+              <strong>{{ w.totalValue | mizanMoney }}</strong>
+            </div>
+          </div>
+          <div class="wh-meta">
+            <span>المركز: {{ w.center }}</span>
+            <span>الأمين: {{ w.keeper }}</span>
+          </div>
+        </article>
+      }
+    </div>
+
+    <section class="panel" style="margin-top: 18px">
+      <div class="section-title">
+        <h2>سجل الهوالك والإعدام المخزني (حساب 5209)</h2>
+        <span class="badge danger">{{ book().scrapRecords.length }} عملية</span>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>رقم الإذن</th>
+            <th>التاريخ</th>
+            <th>الصنف</th>
+            <th>المستودع المصدر</th>
+            <th>الكمية</th>
+            <th>التكلفة الإجمالية</th>
+            <th>الإجراء</th>
+            <th>السبب</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (sc of book().scrapRecords; track sc.id) {
+            <tr>
+              <td data-label="رقم الإذن"><bdi class="mono">{{ sc.number }}</bdi></td>
+              <td data-label="التاريخ">{{ sc.date }}</td>
+              <td data-label="الصنف">{{ sc.productName }} <small class="muted-line"><bdi>{{ sc.sku }}</bdi></small></td>
+              <td data-label="المستودع">{{ sc.warehouseName }}</td>
+              <td data-label="الكمية" class="tabular">{{ sc.qty }}</td>
+              <td data-label="التكلفة" class="tabular danger-text">{{ sc.totalCost | mizanMoney }}</td>
+              <td data-label="الإجراء">
+                <span class="badge" [class.danger]="sc.action === 'write_off'" [class.amber]="sc.action === 'move_to_scrap'">
+                  {{ sc.action === 'write_off' ? 'إعدام نهائي' : 'نقل لمخزن الهوالك' }}
+                </span>
+              </td>
+              <td data-label="السبب">{{ sc.reason }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="empty">لا توجد عمليات هوالك أو إعدام مسجلة</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  <!-- ==================== TAB 3: VOUCHERS, GRN, ISSUE & TRANSFERS ==================== -->
+  @if (activeTab() === 'vouchers') {
+    <!-- Inter-Warehouse Transfers with In-Transit 2-step confirmation -->
+    <section class="panel" style="margin-bottom: 18px">
+      <div class="section-title">
+        <h2>أذونات التحويل المخزني بين المستودعات</h2>
+        <div class="actions">
+          <button class="secondary-btn" (click)="openGrn()">
+            <svg lucidePackagePlus [size]="14"></svg> إذن استلام GRN
+          </button>
+          <button class="secondary-btn" (click)="openIssue()">
+            <svg lucidePackageMinus [size]="14"></svg> إذن صرف
+          </button>
+          <button class="primary-btn" (click)="openTransfer()">
+            <svg lucideArrowLeftRight [size]="14"></svg> تحويل جديد
+          </button>
+        </div>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>رقم الإذن</th>
+            <th>التاريخ</th>
+            <th>الصنف</th>
+            <th>من مستودع</th>
+            <th>إلى مستودع</th>
+            <th>الكمية</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراء</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (tr of book().transfers; track tr.id) {
+            <tr>
+              <td data-label="رقم الإذن"><bdi class="mono">{{ tr.number }}</bdi></td>
+              <td data-label="التاريخ">{{ tr.date }}</td>
+              <td data-label="الصنف">{{ tr.productName }}</td>
+              <td data-label="من">{{ tr.fromWarehouse }}</td>
+              <td data-label="إلى">{{ tr.toWarehouse }}</td>
+              <td data-label="الكمية" class="tabular">{{ tr.qty }}</td>
+              <td data-label="الحالة">
+                <span class="badge" [class.amber]="tr.status === 'in_transit'">
+                  {{ tr.status === 'in_transit' ? 'قيد النقل (In-Transit)' : 'تم الاستلام' }}
+                </span>
+              </td>
+              <td data-label="إجراء" class="actions-col">
+                <div class="row-actions">
+                  @if (tr.status === 'in_transit') {
+                    <button class="pill-add" (click)="confirmReceiveTransfer(tr)">
+                      <svg lucidePackageCheck [size]="13"></svg> تأكيد الاستلام
+                    </button>
+                  }
+                  <button type="button" class="icon-action" title="طباعة إذن التحويل" (click)="openPrintTransfer(tr)">
+                    <svg lucidePrinter [size]="15"></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="empty">لا توجد تحويلات مخزنية</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Unified Movements Ledger -->
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث برقم الإذن، الصنف، أو المستودع..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+        <div class="tabs compact-tabs">
+          @for (vt of voucherTypes; track vt) {
+            <button [class.active]="voucherFilter() === vt" (click)="voucherFilter.set(vt); page.set(1)">
+              {{ vt === 'الكل' ? 'الكل' : vt }}
+            </button>
+          }
+        </div>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>التاريخ</th>
+            <th>المرجع</th>
+            <th>النوع</th>
+            <th>الصنف</th>
+            <th>المستودع</th>
+            <th>وارد</th>
+            <th>صادر</th>
+            <th>القيمة</th>
+            <th class="actions-col">طباعة</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of pagedMovements(); track m.id) {
+            <tr>
+              <td data-label="التاريخ">{{ m.date }}</td>
+              <td data-label="المرجع"><bdi class="mono">{{ m.ref }}</bdi></td>
+              <td data-label="النوع"><span class="mini-tag">{{ movementTypeLabel(m.type) }}</span></td>
+              <td data-label="الصنف">{{ m.productName }}</td>
+              <td data-label="المستودع">{{ m.warehouseName }}</td>
+              <td data-label="وارد" class="tabular green-text">{{ m.qtyIn > 0 ? '+' + m.qtyIn : '—' }}</td>
+              <td data-label="صادر" class="tabular danger-text">{{ m.qtyOut > 0 ? '-' + m.qtyOut : '—' }}</td>
+              <td data-label="القيمة" class="tabular">{{ m.totalValue | mizanMoney }}</td>
+              <td data-label="طباعة" class="actions-col">
+                @if (m.type === 'GRN') {
+                  <button type="button" class="icon-action" title="طباعة إذن GRN" (click)="openPrintGrn(m)">
+                    <svg lucidePrinter [size]="15"></svg>
+                  </button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="9" class="empty">لا توجد حركات مخزنية مطابقة</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="filteredMovements().length" [pageSize]="pageSize" [page]="page()" (pageChange)="page.set($event)" />
+    </section>
+  }
+
+  <!-- ==================== TAB 4: BATCH/EXPIRY (FEFO) & SERIALS ==================== -->
+  @if (activeTab() === 'tracking') {
+    <div class="sub-header">
+      <div class="tabs compact-tabs">
+        <button [class.active]="trackingView() === 'batches'" (click)="trackingView.set('batches')">
+          التشغيلات والصلاحية (FEFO · {{ sortedBatches().length }})
+        </button>
+        <button [class.active]="trackingView() === 'serials'" (click)="trackingView.set('serials')">
+          الأرقام التسلسلية ({{ book().stockSerials.length }})
+        </button>
+      </div>
+      <div class="search-wrap" style="max-width: 320px">
+        <svg lucideSearch [size]="15"></svg>
+        <input type="search" placeholder="بحث برقم التشغيلة أو السيريال..." [ngModel]="search()" (ngModelChange)="setSearch($event)" />
+      </div>
+    </div>
+
+    @if (trackingView() === 'batches') {
+      <section class="panel">
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>رقم التشغيلة</th>
+              <th>الصنف</th>
+              <th>المستودع</th>
+              <th>الرصيد</th>
+              <th>تاريخ الانتهاء</th>
+              <th>حالة الصلاحية (FEFO)</th>
+              <th>القيمة</th>
+              <th class="actions-col">إجراء</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (bt of filteredBatches(); track bt.id) {
+              <tr>
+                <td data-label="التشغيلة"><bdi class="mono">{{ bt.batchNo }}</bdi></td>
+                <td data-label="الصنف">{{ bt.productName }} <small class="muted-line"><bdi>{{ bt.sku }}</bdi></small></td>
+                <td data-label="المستودع">{{ warehouseName(bt.warehouseId) }}</td>
+                <td data-label="الرصيد" class="tabular">{{ bt.qty }}</td>
+                <td data-label="الانتهاء"><bdi>{{ bt.expiryDate }}</bdi></td>
+                <td data-label="الحالة">
+                  <span class="badge" [class]="expiryBadge(bt.expiryDate).cls">
+                    {{ expiryBadge(bt.expiryDate).label }}
+                  </span>
+                </td>
+                <td data-label="القيمة" class="tabular">{{ (bt.qty * bt.unitCost) | mizanMoney }}</td>
+                <td data-label="إجراء" class="actions-col">
+                  @if (daysUntilExpiry(bt.expiryDate) <= 30) {
+                    <button class="pill-out" (click)="openScrap(undefined, bt)">
+                      <svg lucideTrash2 [size]="13"></svg> نقل للهوالك
+                    </button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="8" class="empty">لا توجد تشغيلات نشطة</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    } @else {
+      <section class="panel">
+        <div class="tools">
+          <div class="tabs compact-tabs">
+            @for (ss of serialStatuses; track ss) {
+              <button [class.active]="serialFilter() === ss" (click)="serialFilter.set(ss)">{{ ss }}</button>
+            }
+          </div>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>الرقم التسلسلي</th>
+              <th>الصنف</th>
+              <th>المستودع</th>
+              <th>الحالة</th>
+              <th>العميل / الفاتورة</th>
+              <th>انتهاء الضمان</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (sr of filteredSerials(); track sr.id) {
+              <tr>
+                <td data-label="الرقم التسلسلي"><bdi class="mono">{{ sr.serial }}</bdi></td>
+                <td data-label="الصنف">{{ sr.productName }} <small class="muted-line"><bdi>{{ sr.sku }}</bdi></small></td>
+                <td data-label="المستودع">{{ warehouseName(sr.warehouseId) }}</td>
+                <td data-label="الحالة">
+                  <span
+                    class="badge"
+                    [class.amber]="sr.status === 'returned'"
+                    [class.info]="sr.status === 'sold'"
+                    [class.danger]="sr.status === 'scrapped'"
+                  >
+                    {{ serialStatusLabel(sr.status) }}
+                  </span>
+                </td>
+                <td data-label="المرجع">
+                  @if (sr.invoiceNumber) {
+                    {{ sr.customerName || '—' }} <small class="muted-line"><bdi>{{ sr.invoiceNumber }}</bdi></small>
+                  } @else {
+                    —
+                  }
+                </td>
+                <td data-label="الضمان"><bdi>{{ sr.warrantyExpiry || '—' }}</bdi></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="empty">لا توجد أرقام تسلسلية مطابقة</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+  }
+
+  <!-- ==================== TAB 5: STOCKTAKE & VARIANCE RECONCILIATION ==================== -->
+  @if (activeTab() === 'stocktake') {
+    <section class="panel">
+      <div class="tools">
+        <div class="tool-group">
+          <app-combobox
+            compact
+            label="نطاق الجرد"
+            [options]="stocktakeWhOpts()"
+            [ngModel]="stocktakeWarehouse()"
+            (ngModelChange)="onStocktakeWarehouseChange($event)"
+          />
+          <input type="search" style="min-width: 220px" placeholder="بحث في الأصناف..." [ngModel]="search()" (ngModelChange)="setSearch($event)" />
+        </div>
+        <button class="primary-btn" [disabled]="stocktakeSummary().changedCount === 0" (click)="submitStocktake()">
+          <svg lucideClipboardCheck [size]="15"></svg>
+          اعتماد وترحيل تسوية الجرد ({{ stocktakeSummary().changedCount }})
+        </button>
+      </div>
+
+      <div class="variance-strip">
+        <div class="var-tile surplus">
+          <span>فائض جرد</span>
+          <strong class="green-text">+{{ stocktakeSummary().surplusQty }} · {{ stocktakeSummary().surplusVal | mizanMoney }}</strong>
+        </div>
+        <div class="var-tile shortage">
+          <span>عجز جرد (5209)</span>
+          <strong class="danger-text">-{{ stocktakeSummary().shortageQty }} · {{ stocktakeSummary().shortageVal | mizanMoney }}</strong>
+        </div>
+        <div class="var-tile">
+          <span>صافي فرق الجرد</span>
+          <strong [class.green-text]="stocktakeSummary().netVal > 0" [class.danger-text]="stocktakeSummary().netVal < 0">
+            {{ stocktakeSummary().netVal | mizanMoney }}
+          </strong>
+        </div>
+      </div>
+
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>الصنف</th>
+            <th>الرصيد الدفتري</th>
+            <th>العدد الفعلي</th>
+            <th>الفرق (كمية)</th>
+            <th>متوسط التكلفة</th>
+            <th>قيمة الفرق المالي</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of stocktakeRows(); track row.product.sku) {
+            <tr [class.row-diff]="row.diffQty !== 0">
+              <td data-label="SKU"><bdi class="mono">{{ row.product.sku }}</bdi></td>
+              <td data-label="الصنف">{{ row.product.name }}</td>
+              <td data-label="الدفتري" class="tabular">{{ row.systemQty }}</td>
+              <td data-label="الفعلي">
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  class="count-input"
+                  [class.changed]="row.diffQty !== 0"
+                  [ngModel]="counts()[row.product.sku] ?? row.systemQty"
+                  (ngModelChange)="setStocktakeCount(row.product.sku, $event)"
+                />
+              </td>
+              <td data-label="الفرق" class="tabular" [class.green-text]="row.diffQty > 0" [class.danger-text]="row.diffQty < 0">
+                {{ row.diffQty > 0 ? '+' + row.diffQty : row.diffQty }}
+              </td>
+              <td data-label="التكلفة" class="tabular">{{ row.product.price | mizanMoney }}</td>
+              <td data-label="قيمة الفرق" class="tabular" [class.green-text]="row.diffValue > 0" [class.danger-text]="row.diffValue < 0">
+                {{ row.diffValue | mizanMoney }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  <!-- ==================== TAB 6: REORDER ALERTS & PROFITABILITY ==================== -->
+  @if (activeTab() === 'reorder') {
+    <!-- Smart Reorder Queue -->
+    <section class="panel" style="margin-bottom: 18px">
+      <div class="section-title">
+        <h2>تنبيهات حد إعادة الطلب الذكية ({{ reorderQueue().length }})</h2>
+        <button class="primary-btn" [disabled]="reorderQueue().length === 0" (click)="autoCreatePo()">
+          <svg lucideShoppingCart [size]="15"></svg> إنشاء أمر شراء للنواقص (Auto-Create PO)
+        </button>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>الصنف</th>
+            <th>الرصيد الحالي</th>
+            <th>حد إعادة الطلب</th>
+            <th>الكمية المقترحة</th>
+            <th>التكلفة التقديرية</th>
+            <th class="actions-col">إجراء</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (rq of reorderQueue(); track rq.product.sku) {
+            <tr>
+              <td data-label="SKU"><bdi class="mono">{{ rq.product.sku }}</bdi></td>
+              <td data-label="الصنف">{{ rq.product.name }}</td>
+              <td data-label="الحالي" class="tabular danger-text"><strong>{{ rq.product.qty }}</strong></td>
+              <td data-label="الحد الأدنى" class="tabular">{{ rq.product.minimum }}</td>
+              <td data-label="المقترحة" class="tabular"><strong>{{ rq.suggestedQty }}</strong> {{ rq.product.baseUom || 'وحدة' }}</td>
+              <td data-label="التكلفة التقديرية" class="tabular">{{ rq.estCost | mizanMoney }}</td>
+              <td data-label="إجراء" class="actions-col">
+                <button class="pill-add" (click)="autoCreatePo(rq.product.sku)">إنشاء PO</button>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="empty">جميع الأصناف أعلى من حد إعادة الطلب ✓</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Costing Toggle & Profitability Reports -->
+    <section class="panel">
+      <div class="tools">
+        <div class="tabs compact-tabs">
+          <button [class.active]="profitSub() === 'items'" (click)="profitSub.set('items')">
+            ربحية الأصناف
+          </button>
+          <button [class.active]="profitSub() === 'invoices'" (click)="profitSub.set('invoices')">
+            ربحية فواتير المبيعات
+          </button>
+          <button [class.active]="profitSub() === 'slow'" (click)="profitSub.set('slow')">
+            المخزون الراكد ({{ slowMovingStock().length }})
+          </button>
+        </div>
+        <div class="costing-wrap">
+          <span>طريقة التقييم:</span>
+          <div class="costing-toggle">
+            <button [class.active]="costingMethod() === 'wac'" (click)="costingMethod.set('wac')">
+              المتوسط المرجح (WAC)
+            </button>
+            <button [class.active]="costingMethod() === 'fifo'" (click)="costingMethod.set('fifo')">
+              الوارد أولاً صادر أولاً (FIFO)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      @if (profitSub() === 'items') {
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>الصنف</th>
+              <th>الكمية المباعة</th>
+              <th>الإيرادات</th>
+              <th>تكلفة المبيعات (COGS)</th>
+              <th>مجمل الربح</th>
+              <th>الهامش %</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of itemProfitability(); track r.product.sku) {
+              <tr>
+                <td data-label="الصنف">{{ r.product.name }} <small class="muted-line"><bdi>{{ r.product.sku }}</bdi></small></td>
+                <td data-label="المباع" class="tabular">{{ r.qtySold }}</td>
+                <td data-label="الإيرادات" class="tabular">{{ r.revenue | mizanMoney }}</td>
+                <td data-label="COGS" class="tabular">{{ r.cogs | mizanMoney }}</td>
+                <td data-label="مجمل الربح" class="tabular" [class.green-text]="r.grossProfit > 0">{{ r.grossProfit | mizanMoney }}</td>
+                <td data-label="الهامش"><span class="margin-pill" [class.high]="r.margin >= 20">{{ r.margin }}%</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else if (profitSub() === 'invoices') {
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>رقم الفاتورة</th>
+              <th>التاريخ</th>
+              <th>العميل</th>
+              <th>صافي المبيعات</th>
+              <th>التكلفة الفعلية (COGS)</th>
+              <th>صافي الربح</th>
+              <th>الهامش %</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of invoiceProfitability(); track row.invoice.id) {
+              <tr>
+                <td data-label="الفاتورة"><bdi class="mono">{{ row.invoice.number }}</bdi></td>
+                <td data-label="التاريخ">{{ row.invoice.date }}</td>
+                <td data-label="العميل">{{ row.customer }}</td>
+                <td data-label="الصافي" class="tabular">{{ row.invoice.subtotal | mizanMoney }}</td>
+                <td data-label="COGS" class="tabular">{{ row.cogs | mizanMoney }}</td>
+                <td data-label="الربح" class="tabular" [class.green-text]="row.profit > 0">{{ row.profit | mizanMoney }}</td>
+                <td data-label="الهامش"><span class="margin-pill" [class.high]="row.margin >= 20">{{ row.margin }}%</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>الصنف</th>
+              <th>الرصيد المتاح</th>
+              <th>المباع (الفترة)</th>
+              <th>رأس المال المجمّد</th>
+              <th>التوصية</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (sm of slowMovingStock(); track sm.product.sku) {
+              <tr>
+                <td data-label="SKU"><bdi class="mono">{{ sm.product.sku }}</bdi></td>
+                <td data-label="الصنف">{{ sm.product.name }}</td>
+                <td data-label="الرصيد" class="tabular">{{ sm.product.qty }}</td>
+                <td data-label="المباع" class="tabular">{{ sm.qtySold }}</td>
+                <td data-label="المجمّد" class="tabular gold-text">{{ sm.tiedCapital | mizanMoney }}</td>
+                <td data-label="التوصية"><span class="badge amber">مقترح تصفية أو باقة ترويجية</span></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="empty">لا يوجد مخزون راكد حالياً</td></tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+
+  <!-- ==================== MODALS & DRAWERS ==================== -->
+
+  <!-- Add / Edit Product Modal (Multi-UOM + Tracking + Bundle Builder) -->
+  @if (modal() === 'product') {
+    <app-sheet [heading]="productForm.sku ? 'تعديل بطاقة الصنف' : 'تعريف صنف جديد'" (closed)="close()">
+      <div class="form-grid">
+        <label class="span-2">
+          <span>اسم الصنف</span>
+          <input [(ngModel)]="productForm.name" placeholder="مثال: زيت زيتون بكر ممتاز 1 لتر" />
+        </label>
+        <label>
+          <span>الفئة</span>
+          <input [(ngModel)]="productForm.category" placeholder="مواد غذائية / أجهزة..." />
+        </label>
+        <label>
+          <span>الباركود (Code-128 / EAN)</span>
+          <input [(ngModel)]="productForm.barcode" placeholder="يولّد تلقائياً عند تركه فارغاً" />
+        </label>
+        <label>
+          <span>الوحدة الأساسية</span>
+          <input [(ngModel)]="productForm.baseUom" placeholder="قطعة / عبوة" />
+        </label>
+        <label>
+          <span>الوحدة الثانوية (اختياري)</span>
+          <input [(ngModel)]="productForm.secondaryUom" placeholder="كرتونة / بالتة" />
+        </label>
+        @if (productForm.secondaryUom) {
+          <label>
+            <span>معامل التحويل (كم وحدة أساسية بالثانوية)</span>
+            <input type="number" min="2" [(ngModel)]="productForm.uomFactor" />
+          </label>
+        }
+        <div class="field">
+          <span>نمط التتبع المخزني</span>
+          <app-combobox label="نمط التتبع" [options]="trackingModeOpts" [(ngModel)]="productForm.trackingMode" />
+        </div>
+        <label>
+          <span>سعر التكلفة ({{ symbol() }})</span>
+          <input type="number" [step]="moneyStep()" min="0" [(ngModel)]="productForm.price" />
+        </label>
+        <label>
+          <span>سعر البيع الافتراضي ({{ symbol() }})</span>
+          <input type="number" [step]="moneyStep()" min="0" [(ngModel)]="productForm.salePrice" />
+        </label>
+        <label>
+          <span>حد إعادة الطلب (Min)</span>
+          <input type="number" min="0" [(ngModel)]="productForm.minimum" />
+        </label>
+        <label>
+          <span>الحد الأقصى (Max)</span>
+          <input type="number" min="0" [(ngModel)]="productForm.maxStock" />
+        </label>
+        @if (!productForm.sku) {
+          <div class="field">
+            <span>المستودع الافتراضي</span>
+            <app-combobox label="المستودع الافتراضي" [options]="sellableWhOpts()" [(ngModel)]="productForm.warehouseId" />
+          </div>
+          <label>
+            <span>الرصيد الافتتاحي</span>
+            <input type="number" min="0" [(ngModel)]="productForm.initialQty" />
+          </label>
+        }
+      </div>
+
+      <!-- Bundle / Kit Builder -->
+      <div class="bundle-box">
+        <label class="toggle-line">
+          <input type="checkbox" [(ngModel)]="productForm.isBundle" />
+          <span>صنف مجمّع / باقة (Bundle / Kit) — يُخصم تلقائياً من مكوناته عند البيع</span>
+        </label>
+        @if (productForm.isBundle) {
+          <div class="bundle-rows">
+            @for (c of productForm.bundleComponents; track $index) {
+              <div class="bundle-row">
+                <app-combobox [options]="nonBundleSkuOpts()" [(ngModel)]="c.sku" />
+                <input type="number" min="1" [(ngModel)]="c.qty" style="width: 90px" />
+                <button type="button" class="icon-action danger" title="حذف المكون" (click)="removeBundleRow($index)">×</button>
+              </div>
+            }
+            <button class="secondary-btn" (click)="addBundleRow()">+ إضافة مكون</button>
+          </div>
+        }
+      </div>
+
+      <div class="sheet-actions">
+        <button class="secondary-btn" (click)="close()">إلغاء</button>
+        <button class="primary-btn" (click)="submitProduct()">حفظ الصنف</button>
+      </div>
+    </app-sheet>
+  }
+
+  <!-- Item Movement Card Slide-Over Drawer -->
+  @if (modal() === 'itemCard' && selectedCardProduct(); as cp) {
+    <app-sheet [heading]="'كارت الصنف التفصيلي · ' + cp.name" (closed)="close()">
+      <div class="card-summary no-print">
+        <div><span>SKU</span><strong class="mono">{{ cp.sku }}</strong></div>
+        <div><span>المتاح</span><strong>{{ cp.qty }} {{ cp.baseUom || 'وحدة' }}</strong></div>
+        <div><span>المتوسط المرجح</span><strong>{{ cp.price | mizanMoney }}</strong></div>
+        <div><span>القيمة</span><strong>{{ (cp.qty * cp.price) | mizanMoney }}</strong></div>
+      </div>
+      <div class="card-actions no-print">
+        <button class="secondary-btn" (click)="exportItemCardCsv()">
+          <svg lucideDownload [size]="14"></svg> تصدير CSV
+        </button>
+        <button class="primary-btn" (click)="printPage()">
+          <svg lucidePrinter [size]="14"></svg> طباعة الكارت
+        </button>
+      </div>
+      <table class="responsive compact-table">
+        <thead>
+          <tr>
+            <th>التاريخ</th>
+            <th>المرجع</th>
+            <th>المستودع</th>
+            <th>النوع</th>
+            <th>وارد</th>
+            <th>صادر</th>
+            <th>الرصيد</th>
+            <th>التكلفة</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of selectedCardMovements(); track m.id) {
+            <tr>
+              <td data-label="التاريخ">{{ m.date }}</td>
+              <td data-label="المرجع"><bdi class="mono">{{ m.ref }}</bdi></td>
+              <td data-label="المستودع">{{ m.warehouseName }}</td>
+              <td data-label="النوع">{{ movementTypeLabel(m.type) }}</td>
+              <td data-label="وارد" class="tabular green-text">{{ m.qtyIn || '—' }}</td>
+              <td data-label="صادر" class="tabular danger-text">{{ m.qtyOut || '—' }}</td>
+              <td data-label="الرصيد" class="tabular"><strong>{{ m.balanceAfter }}</strong></td>
+              <td data-label="التكلفة" class="tabular">{{ m.unitCost | mizanMoney }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="empty">لا توجد حركات مسجلة لهذا الصنف</td></tr>
+          }
+        </tbody>
+      </table>
+    </app-sheet>
+  }
+
+  <!-- Printable Barcode Label Modal -->
+  @if (modal() === 'barcode' && barcodeProduct(); as bp) {
+    <app-sheet heading="طباعة ملصقات الباركود (Code-128)" [centered]="true" (closed)="close()">
+      <div class="barcode-controls no-print">
+        <label>
+          <span>عدد الملصقات للطباعة</span>
+          <input type="number" min="1" max="24" [ngModel]="barcodeCount()" (ngModelChange)="barcodeCount.set(+$event)" />
+        </label>
+        <button class="primary-btn" (click)="printPage()">
+          <svg lucidePrinter [size]="15"></svg> طباعة الملصقات
+        </button>
+      </div>
+      <div class="barcode-grid print-area">
+        @for (i of barcodeRepeat(); track i) {
+          <div class="barcode-label">
+            <div class="bl-co">{{ company().name }}</div>
+            <div class="bl-name">{{ bp.name }}</div>
+            <svg [attr.viewBox]="'0 0 ' + barcodeWidth() + ' 46'" class="bl-svg" preserveAspectRatio="none">
+              <rect x="0" y="0" [attr.width]="barcodeWidth()" height="46" fill="#ffffff" />
+              @for (bar of barcodeBars(); track bar.x) {
+                <rect [attr.x]="bar.x" y="2" [attr.width]="bar.w" height="42" fill="#000000" />
+              }
+            </svg>
+            <div class="bl-foot">
+              <bdi>{{ bp.barcode || bp.sku }}</bdi>
+              <strong>{{ productSalePrice(bp) | mizanMoney }}</strong>
+            </div>
+          </div>
+        }
+      </div>
+    </app-sheet>
+  }
+
+  <!-- Add Warehouse Modal -->
+  @if (modal() === 'warehouse') {
+    <app-sheet heading="إضافة مستودع جديد" [centered]="true" (closed)="close()">
+      <div class="form-grid">
+        <label class="span-2">
+          <span>اسم المستودع</span>
+          <input [(ngModel)]="warehouseForm.name" placeholder="مثال: مستودع الدمام الإقليمي" />
+        </label>
+        <label>
+          <span>الكود</span>
+          <input [(ngModel)]="warehouseForm.code" placeholder="اختياري" />
+        </label>
+        <div class="field">
+          <span>النوع</span>
+          <app-combobox label="نوع المستودع" [options]="warehouseTypeOpts" [(ngModel)]="warehouseForm.type" />
+        </div>
+        <div class="field">
+          <span>الفرع / مركز التكلفة</span>
+          <app-combobox label="مركز التكلفة" [options]="opts(book().centers)" [(ngModel)]="warehouseForm.center" />
+        </div>
+        <label>
+          <span>أمين المستودع</span>
+          <input [(ngModel)]="warehouseForm.keeper" />
+        </label>
+      </div>
+      <div class="sheet-actions">
+        <button class="secondary-btn" (click)="close()">إلغاء</button>
+        <button class="primary-btn" (click)="submitWarehouse()">إضافة المستودع</button>
+      </div>
+    </app-sheet>
+  }
+
+  <!-- GRN Modal -->
+  @if (modal() === 'grn') {
+    <app-sheet heading="إذن استلام مخزني (GRN)" [centered]="true" (closed)="close()">
+      <div class="form-grid">
+        <div class="field span-2">
+          <span>ربط بأمر شراء (اختياري)</span>
+          <app-combobox label="أمر الشراء" [options]="openPoOpts()" [ngModel]="grnForm.poId" (ngModelChange)="onGrnPoSelect($event)" />
+        </div>
+        <div class="field span-2">
+          <span>الصنف</span>
+          <app-combobox label="الصنف" [options]="nonBundleSkuOpts()" [ngModel]="grnForm.sku" (ngModelChange)="onGrnSkuSelect($event)" />
+        </div>
+        <div class="field">
+          <span>المستودع المستلم</span>
+          <app-combobox label="المستودع المستلم" [options]="sellableWhOpts()" [(ngModel)]="grnForm.warehouseId" />
+        </div>
+        <div class="field">
+          <span>الوحدة</span>
+          <app-combobox label="الوحدة" [options]="grnUomOpts()" [(ngModel)]="grnForm.uomMode" />
+        </div>
+        <label>
+          <span>الكمية المستلمة</span>
+          <input type="number" min="1" [(ngModel)]="grnForm.qty" />
+        </label>
+        <label>
+          <span>تكلفة الوحدة ({{ symbol() }})</span>
+          <input type="number" [step]="moneyStep()" min="0" [(ngModel)]="grnForm.unitCost" />
+        </label>
+        <label>
+          <span>رقم التشغيلة (Batch)</span>
+          <input [(ngModel)]="grnForm.batchNo" placeholder="اختياري" />
+        </label>
+        <label>
+          <span>تاريخ الانتهاء</span>
+          <input type="date" [(ngModel)]="grnForm.expiryDate" />
+        </label>
+        <label class="span-2">
+          <span>الأرقام التسلسلية (مفصولة بفاصلة أو سطر جديد)</span>
+          <textarea rows="2" [(ngModel)]="grnForm.serialText" placeholder="SN-001, SN-002..."></textarea>
+        </label>
+        <div class="field">
+          <span>الحساب المقابل</span>
+          <app-combobox label="الحساب المقابل" [options]="creditAccOpts" [(ngModel)]="grnForm.creditAccountId" />
+        </div>
+        <label>
+          <span>ملاحظات</span>
+          <input [(ngModel)]="grnForm.notes" />
+        </label>
+      </div>
+      <div class="wac-preview">
+        المتوسط المرجح للتكلفة بعد الاستلام: <strong>{{ grnWacPreview() | mizanMoney }}</strong>
+      </div>
+      <div class="sheet-actions">
+        <button class="secondary-btn" (click)="close()">إلغاء</button>
+        <button class="primary-btn" (click)="submitGrn()">اعتماد إذن الاستلام</button>
+      </div>
+    </app-sheet>
+  }
+
+  <!-- Issue Stock Voucher Modal -->
+  @if (modal() === 'issue') {
+    <app-sheet heading="إذن صرف مخزني" [centered]="true" (closed)="close()">
+      <div class="form-grid">
+        <div class="field span-2">
+          <span>الصنف</span>
+          <app-combobox label="الصنف" [options]="skuOpts()" [ngModel]="issueForm.sku" (ngModelChange)="onIssueSkuChange($event)" />
+        </div>
+        <div class="field">
+          <span>مستودع الصرف (المتاح: {{ getIssueAvailable() }})</span>
+          <app-combobox label="مستودع الصرف" [options]="sellableWhOpts()" [ngModel]="issueForm.warehouseId" (ngModelChange)="onIssueWarehouseChange($event)" />
+        </div>
+        <label>
+          <span>الكمية</span>
+          <input type="number" min="1" [max]="getIssueAvailable()" [(ngModel)]="issueForm.qty" />
+        </label>
+        <div class="field">
+          <span>مركز التكلفة</span>
+          <app-combobox label="مركز التكلفة" [options]="opts(book().centers)" [(ngModel)]="issueForm.center" />
+        </div>
+        @if (issueBatchOpts().length) {
+          <div class="field">
+            <span>اقتراح FEFO (الأقرب انتهاءً)</span>
+            <app-combobox label="التشغيلة" [options]="issueBatchOpts()" [(ngModel)]="issueForm.batchId" />
+          </div>
+        }
+        <label class="span-2">
+          <span>الغرض / ملاحظات</span>
+          <input [(ngModel)]="issueForm.notes" placeholder="صرف داخلي أو أمر تسليم..." />
+        </label>
+      </div>
+      <div class="sheet-actions">
+        <button class="secondary-btn" (click)="close()">إلغاء</button>
+        <button class="primary-btn" (click)="submitIssue()">اعتماد إذن الصرف</button>
+      </div>
+    </app-sheet>
+  }
+
+  <!-- Inter-Warehouse Transfer Modal -->
+  @if (modal() === 'transfer') {
+    <app-sheet heading="إذن تحويل مخزني" [centered]="true" (closed)="close()">
+      <div class="form-grid">
+        <div class="field span-2">
+          <span>الصنف</span>
+          <app-combobox label="الصنف" [options]="skuOpts()" [(ngModel)]="transferForm.sku" />
+        </div>
+        <div class="field">
+          <span>من مستودع (المتاح: {{ getTransferAvailable() }})</span>
+          <app-combobox label="من مستودع" [options]="sellableWhOpts()" [(ngModel)]="transferForm.fromWarehouseId" />
+        </div>
+        <div class="field">
+          <span>إلى مستودع</span>
+          <app-combobox label="إلى مستودع" [options]="sellableWhOpts()" [(ngModel)]="transferForm.toWarehouseId" />
+        </div>
+        <label>
+          <span>الكمية المحوّلة</span>
+          <input type="number" min="1" [max]="getTransferAvailable()" [(ngModel)]="transferForm.qty" />
+        </label>
+        <label>
+          <span>ملاحظات</span>
+          <input [(ngModel)]="transferForm.notes" />
+        </label>
+      </div>
+      <label class="toggle-line" style="margin-top: 12px">
+        <input type="checkbox" [(ngModel)]="transferForm.inTransit" />
+        <span>ترحيل كـ «قيد النقل In-Transit» يتطلب تأكيد استلام في المستودع المستلم</span>
+      </label>
+      <div class="sheet-actions">
+        <button class="secondary-btn" (click)="close()">إلغاء</button>
+        <button class="primary-btn" (click)="submitTransfer()">إصدار إذن التحويل</button>
+      </div>
+    </app-sheet>
+  }
+
+  <!-- Record Scrap / Damage Modal -->
+  @if (modal() === 'scrap') {
+    <app-sheet heading="تحويل للهوالك / إعدام تالف" [centered]="true" (closed)="close()">
+      <div class="form-grid">
+        <div class="field span-2">
+          <span>الصنف</span>
+          <app-combobox label="الصنف" [options]="skuOpts()" [(ngModel)]="scrapForm.sku" />
+        </div>
+        <div class="field">
+          <span>المستودع المصدر (المتاح: {{ getScrapAvailable() }})</span>
+          <app-combobox label="المستودع المصدر" [options]="warehouseIdOpts()" [(ngModel)]="scrapForm.warehouseId" />
+        </div>
+        <label>
+          <span>الكمية التالفة</span>
+          <input type="number" min="1" [max]="getScrapAvailable()" [(ngModel)]="scrapForm.qty" />
+        </label>
+        <div class="field span-2">
+          <span>الإجراء المحاسبي</span>
+          <app-combobox label="الإجراء المحاسبي" [options]="scrapActionOpts" [(ngModel)]="scrapForm.action" />
+        </div>
+        <label class="span-2">
+          <span>السبب</span>
+          <input [(ngModel)]="scrapForm.reason" />
+        </label>
+      </div>
+      <div class="wac-preview danger-box">
+        القيد التلقائي: <strong>مدين 5209 خسائر تالف ومخزون راكد / دائن 1301 المخزون السلعي</strong>
+      </div>
+      <div class="sheet-actions">
+        <button class="secondary-btn" (click)="close()">إلغاء</button>
+        <button class="primary-btn danger-bg" (click)="submitScrap()">تأكيد وترحيل الخسارة</button>
+      </div>
+    </app-sheet>
+  }
+
+  <!-- Printable A4 Transfer Voucher -->
+  @if (modal() === 'printTransfer' && printTransfer(); as pt) {
+    <app-sheet [heading]="'إذن تحويل مخزني · ' + pt.number" [paper]="true" (closed)="close()">
+      <div class="print-voucher">
+        <div class="pv-head">
+          <div>
+            <h2>{{ company().name }}</h2>
+            <p>إذن تحويل مخزني بين المستودعات / Stock Transfer Voucher</p>
+          </div>
+          <div class="pv-ref">
+            <strong><bdi>{{ pt.number }}</bdi></strong>
+            <span>{{ pt.date }}</span>
+          </div>
+        </div>
+        <div class="pv-meta">
+          <div class="meta-box"><span>من مستودع</span><strong>{{ pt.fromWarehouse }}</strong></div>
+          <div class="meta-box"><span>إلى مستودع</span><strong>{{ pt.toWarehouse }}</strong></div>
+          <div class="meta-box"><span>الحالة</span><strong>{{ pt.status === 'in_transit' ? 'قيد النقل (In-Transit)' : 'تم الاستلام' }}</strong></div>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr><th>SKU</th><th>الصنف</th><th>الكمية</th><th>ملاحظات</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><bdi>{{ pt.sku }}</bdi></td>
+              <td>{{ pt.productName }}</td>
+              <td>{{ pt.qty }}</td>
+              <td>{{ pt.notes }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="pv-sign">
+          <div class="sign-box">أمين المستودع الصارف<div class="sign-line"></div></div>
+          <div class="sign-box">السائق / الناقل<div class="sign-line"></div></div>
+          <div class="sign-box">أمين المستودع المستلم<div class="sign-line"></div></div>
+        </div>
+      </div>
+      <div class="sheet-actions no-print">
+        <button class="primary-btn" (click)="printPage()">
+          <svg lucidePrinter [size]="15"></svg> طباعة A4
+        </button>
+      </div>
+    </app-sheet>
+  }
+
+  <!-- Printable A4 GRN Voucher -->
+  @if (modal() === 'printGrn' && printGrnMovement(); as gm) {
+    <app-sheet [heading]="'إذن استلام مخزني · ' + gm.ref" [paper]="true" (closed)="close()">
+      <div class="print-voucher">
+        <div class="pv-head">
+          <div>
+            <h2>{{ company().name }}</h2>
+            <p>إذن استلام مخزني / Goods Receipt Note (GRN)</p>
+          </div>
+          <div class="pv-ref">
+            <strong><bdi>{{ gm.ref }}</bdi></strong>
+            <span>{{ gm.date }}</span>
+          </div>
+        </div>
+        <div class="pv-meta">
+          <div class="meta-box"><span>المستودع المستلم</span><strong>{{ gm.warehouseName }}</strong></div>
+          <div class="meta-box"><span>التشغيلة</span><strong>{{ gm.batchNo || '—' }}</strong></div>
+          <div class="meta-box"><span>إجمالي القيمة</span><strong>{{ gm.totalValue | mizanMoney }}</strong></div>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr><th>SKU</th><th>الصنف</th><th>الكمية المستلمة</th><th>تكلفة الوحدة</th><th>الإجمالي</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><bdi>{{ gm.sku }}</bdi></td>
+              <td>{{ gm.productName }}</td>
+              <td>{{ gm.qtyIn }} {{ gm.uom || '' }}</td>
+              <td>{{ gm.unitCost | mizanMoney }}</td>
+              <td>{{ gm.totalValue | mizanMoney }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="pv-sign">
+          <div class="sign-box">لجنة الفحص والاستلام<div class="sign-line"></div></div>
+          <div class="sign-box">أمين المستودع<div class="sign-line"></div></div>
+          <div class="sign-box">المدير المالي<div class="sign-line"></div></div>
+        </div>
+      </div>
+      <div class="sheet-actions no-print">
+        <button class="primary-btn" (click)="printPage()">
+          <svg lucidePrinter [size]="15"></svg> طباعة A4
+        </button>
+      </div>
+    </app-sheet>
+  }
+</div>

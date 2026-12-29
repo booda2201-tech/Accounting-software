@@ -1,0 +1,345 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    @if (kind === 'users' || kind === 'super') {
+      <button class="primary-btn" (click)="open()">
+        + {{ kind === 'users' ? 'إضافة مستخدم' : 'إنشاء شركة جديدة' }}
+      </button>
+    }
+    @if (kind === 'audit') {
+      <button class="secondary-btn" (click)="csv()">تصدير CSV</button>
+    }
+  </div>
+  @switch (kind) {
+    @case ('users') {
+      <section class="panel">
+        <div class="section-title">
+          <h2>فريق العمل</h2>
+          <span class="badge">{{ book().users.length }} مستخدمين</span>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>المستخدم</th>
+              <th>البريد الإلكتروني</th>
+              <th>الدور</th>
+              <th>الحالة</th>
+              <th>تفعيل</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of book().users; track u.email; let i = $index) {
+              <tr>
+                <td data-label="المستخدم">{{ u.name }}</td>
+                <td data-label="البريد الإلكتروني">{{ u.email }}</td>
+                <td data-label="الدور">
+                  <app-combobox compact [disabled]="i === 0" [label]="u.name" [options]="opts(roles)" [ngModel]="u.role" (ngModelChange)="user(i, { role: $event })" />
+                </td>
+                <td data-label="الحالة">
+                  <span class="badge" [class.warn]="!u.active">{{
+                    u.active ? 'نشط' : 'موقوف'
+                  }}</span>
+                </td>
+                <td data-label="تفعيل">
+                  <button
+                    class="switch"
+                    [disabled]="i === 0"
+                    [class.on]="u.active"
+                    role="switch"
+                    [attr.aria-checked]="u.active"
+                    [attr.aria-label]="u.name"
+                    (click)="user(i, { active: !u.active })"
+                  ></button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <div class="section-title">
+          <h2>مصفوفة صلاحيات الأدوار</h2>
+          <small>تُحفظ التعديلات مباشرة</small>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>الدور</th>
+              @for (p of permissions; track p) {
+                <th>{{ p }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of roles; track r) {
+              <tr>
+                <td data-label="الدور">{{ r }}</td>
+                @for (p of permissions; track p; let i = $index) {
+                  <td [attr.data-label]="p">
+                    <input
+                      type="checkbox"
+                      [attr.aria-label]="r + ' ' + p"
+                      [disabled]="r === roles[0]"
+                      [checked]="book().permissions[r][i]"
+                      (change)="permission(r, i)"
+                    />
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+    @case ('audit') {
+      <section class="panel">
+        <div class="section-title">
+          <h2>سجل الحركات · {{ events().length }}</h2>
+          <span class="badge">تحديث مباشر</span>
+        </div>
+        <div class="tools">
+          <input
+            type="search"
+            placeholder="بحث في الأحداث والمراجع"
+            [ngModel]="search()"
+            (ngModelChange)="setSearch($event)"
+          />
+          <div class="button-row" style="gap: 10px">
+            <div class="tabs" role="tablist" aria-label="تصفية حسب نوع العملية">
+              @for (tab of actionTabs; track tab) {
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="actionFilter() === tab"
+                  [class.active]="actionFilter() === tab"
+                  (click)="setActionFilter(tab)"
+                >
+                  {{ tab }}
+                </button>
+              }
+            </div>
+            <app-combobox
+              compact
+              label="المستخدم"
+              placeholder="المستخدم"
+              [options]="all(actors())"
+              [ngModel]="filter()"
+              (ngModelChange)="setActor($event)"
+            />
+          </div>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>التوقيت</th>
+              <th>المستخدم</th>
+              <th>العملية</th>
+              <th>المرجع</th>
+              <th>المصدر</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of pagedEvents(); track a.id) {
+              <tr>
+                <td data-label="التوقيت" class="numeric">
+                  <bdi>{{ a.timestamp }}</bdi>
+                </td>
+                <td data-label="المستخدم">{{ a.user }}</td>
+                <td data-label="العملية">{{ a.action }}</td>
+                <td data-label="المرجع" class="gold">{{ a.reference }}</td>
+                <td data-label="المصدر">{{ a.device }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="hint">لا توجد حركات مطابقة</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (events().length > 0) {
+          <div class="pager">
+            <span class="pager-info">
+              عرض <b>{{ rangeStart() }}–{{ rangeEnd() }}</b> من <b>{{ events().length }}</b> حركة
+            </span>
+            <nav class="pager-nav" aria-label="التنقل بين صفحات سجل الحركات">
+              <button
+                type="button"
+                class="pager-btn"
+                [disabled]="currentPage() <= 1"
+                (click)="goToPage(currentPage() - 1)"
+                aria-label="الصفحة السابقة"
+                title="السابق"
+              >
+                <svg lucideChevronRight [size]="16" strokeWidth="2" aria-hidden="true"></svg>
+              </button>
+              @for (p of pages(); track p) {
+                <button
+                  type="button"
+                  class="pager-page"
+                  [class.active]="p === currentPage()"
+                  [attr.aria-current]="p === currentPage() ? 'page' : null"
+                  (click)="goToPage(p)"
+                >
+                  {{ p }}
+                </button>
+              }
+              <button
+                type="button"
+                class="pager-btn"
+                [disabled]="currentPage() >= totalPages()"
+                (click)="goToPage(currentPage() + 1)"
+                aria-label="الصفحة التالية"
+                title="التالي"
+              >
+                <svg lucideChevronLeft [size]="16" strokeWidth="2" aria-hidden="true"></svg>
+              </button>
+            </nav>
+          </div>
+        }
+      </section>
+    }
+    @case ('settings') {
+      <div class="split">
+        @if (draft) {
+          <section class="panel stack">
+            <h2>بيانات الشركة</h2>
+            <label>اسم الشركة<input [(ngModel)]="draft.name" /></label
+            ><label>{{ pack().taxIdLabelAr }}<input [(ngModel)]="draft.taxId" /></label
+            ><label>عنوان المقر<input [(ngModel)]="draft.address" /></label>
+            <div class="summary stack">
+              <div class="pair"><small>الدولة / الحزمة</small><b>{{ pack().countryCode }} · {{ pack().countryNameAr }}</b></div>
+              <div class="pair"><small>العملة والدقة</small><b>{{ currencyLabel() }} ({{ pack().currencyDecimals }} منازل)</b></div>
+              <div class="pair"><small>ضريبة القيمة المضافة الافتراضية</small><b>{{ pack().defaultVatRate }}%</b></div>
+              <div class="pair"><small>منظومة الفوترة الإلكترونية</small><b>{{ pack().eInvoicingProvider }}</b></div>
+              <div class="pair">
+                <small>الباقة</small><b>{{ company().plan }}</b>
+              </div>
+            </div>
+            <button class="primary-full" (click)="settings()">حفظ التغييرات</button>
+          </section>
+        }
+        <section class="panel">
+          <div class="section-title">
+            <h2>إغلاق الفترة المالية</h2>
+            <span class="badge neutral">{{ book().locks.length }} مغلقة</span>
+          </div>
+          <small>الإغلاق يمنع ترحيل الحركات أو عكسها داخل الشهر المحدد.</small>
+          @for (p of t.periods; track p.id) {
+            @let locked = book().locks.includes(p.id);
+            <div class="pair row-item">
+              <b>{{ p.name }}</b
+              ><span [class.red]="locked" [class.green]="!locked">{{
+                locked ? 'مغلقة' : 'مفتوحة'
+              }}</span
+              ><button
+                class="switch"
+                role="switch"
+                [attr.aria-checked]="locked"
+                [attr.aria-label]="'إغلاق ' + p.name"
+                [class.on]="locked"
+                (click)="lock(p.id)"
+              ></button>
+            </div>
+          }
+        </section>
+      </div>
+    }
+    @case ('super') {
+      <section class="panel">
+        <div class="section-title">
+          <h2>الشركات والاشتراكات</h2>
+          <span class="badge">{{ t.tenants().length }} شركات نشطة</span>
+        </div>
+        <div class="tools">
+          <input
+            type="search"
+            placeholder="بحث عن شركة"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+          />
+        </div>
+        <div class="stats">
+          @for (c of t.tenants(); track c.id) {
+            @if (matches(c.name, c.countryPack.countryCode, c.countryPack.currencyCode)) {
+              <article class="stack">
+                <div class="pair" style="align-items: center; gap: 8px">
+                  <h2 style="margin: 0">{{ c.name }}</h2>
+                  <span
+                    class="badge"
+                    [class.info]="c.countryPack.countryCode === 'KW'"
+                    [class.amber]="c.countryPack.countryCode === 'EG'"
+                  >{{ c.countryPack.countryCode }}</span>
+                </div>
+                <small>{{ c.countryPack.countryNameAr }} · {{ c.countryPack.currencyCode }} ({{ c.countryPack.currencyDecimals }} منازل) · ضريبة {{ c.countryPack.defaultVatRate }}%</small>
+                <div class="pair">
+                  <span>{{ c.plan }}</span
+                  ><span class="badge">{{ c.id === company().id ? 'الحالية' : 'نشطة' }}</span>
+                </div>
+                <div>
+                  @for (k of keys; track k) {
+                    <div class="pair row-item">
+                      <b>{{ labels[k] }}</b
+                      ><button
+                        role="switch"
+                        [attr.aria-checked]="c.modules[k]"
+                        [attr.aria-label]="c.name + ' ' + labels[k]"
+                        class="switch"
+                        [class.on]="c.modules[k]"
+                        (click)="toggle(c, k)"
+                      ></button>
+                    </div>
+                  }
+                  <div class="pair row-item">
+                    <b>بيانات الفاتورة الإلكترونية</b
+                    ><button
+                      class="switch"
+                      role="switch"
+                      [class.on]="c.modules.eInvoicing"
+                      [attr.aria-checked]="c.modules.eInvoicing"
+                      [attr.aria-label]="c.name + ' الفاتورة الإلكترونية'"
+                      (click)="toggle(c, 'eInvoicing')"
+                    ></button>
+                  </div>
+                </div>
+                <button
+                  class="secondary-btn"
+                  [disabled]="company().id === c.id"
+                  (click)="t.switchTenant(c.id)"
+                >
+                  دخول كمدير
+                </button>
+              </article>
+            }
+          }
+        </div>
+      </section>
+    }
+  }
+  @if (modal()) {
+    <app-sheet
+      [centered]="true"
+      [heading]="kind === 'users' ? 'إضافة مستخدم' : 'إنشاء شركة جديدة'"
+      (closed)="close()"
+      ><div class="stack">
+        <label>الاسم<input [(ngModel)]="name" /></label>
+        @if (kind === 'users') {
+          <label>البريد الإلكتروني<input type="email" [(ngModel)]="email" /></label
+          ><div class="field"><span>الدور</span><app-combobox label="الدور" [options]="opts(roles)" [(ngModel)]="role" /></div>
+        } @else {
+          <div class="field">
+            <span>حزمة الدولة (Country Pack)</span>
+            <app-combobox label="الدولة" [options]="countryOptions" [(ngModel)]="countryCode" />
+          </div>
+          <div class="field"><span>النشاط</span><app-combobox label="النشاط" [options]="typeOptions" [(ngModel)]="type" /></div>
+          <div class="field"><span>الخطة</span><app-combobox label="الخطة" [options]="opts(['أساسي', 'أعمال', 'شركات كبرى'])" [(ngModel)]="plan" /></div>
+          <small>تُضبط العملة والمنازل العشرية والضريبة ومحرك الرواتب تلقائياً حسب الدولة المختارة</small>
+        }
+        <button class="primary-full" (click)="save()">حفظ وتفعيل</button>
+      </div></app-sheet
+    >
+  }
+</div>

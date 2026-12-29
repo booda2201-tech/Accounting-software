@@ -1,0 +1,102 @@
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Obsidian dark */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: #070b14;
+  --bg-header: rgba(9, 14, 26, 0.82);
+  --bg-surface: rgba(15, 23, 42, 0.78);
+  --bg-solid: #0d1424;
+  --bg-surface-subtle: rgba(30, 41, 66, 0.55);
+  --bg-th: #0e1527;
+  --bg-popover: rgba(13, 20, 36, 0.96);
+  --border-header: rgba(255, 255, 255, 0.07);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --text-primary: #f8fafc;
+  --text-secondary: #d3dcea;
+  --text-muted: #9aa8bf;
+  --accent: #e5b94c;
+  --emerald: #10b981;
+  --rose: #fb7185;
+  --primary-bg: linear-gradient(135deg, #ecc65e, #c8962e);
+  --primary-ink: #090c14;
+  --primary-glow: rgba(229, 185, 76, 0.26);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 28px rgba(0, 0, 0, 0.32);
+  --card-shadow-hover: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px rgba(0, 0, 0, 0.45);
+  --pop-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  --shade: rgba(3, 6, 13, 0.6);
+  --row-hover: rgba(255, 255, 255, 0.03);
+  --badge-success-ink: #34d399;
+  --badge-success-bg: rgba(16, 185, 129, 0.14);
+  --badge-success-border: rgba(16, 185, 129, 0.28);
+  --badge-info-ink: #38bdf8;
+  --badge-info-bg: rgba(14, 165, 233, 0.15);
+  --badge-info-border: rgba(56, 189, 248, 0.3);
+  --badge-amber-ink: #fbbf24;
+  --badge-amber-bg: rgba(245, 158, 11, 0.14);
+  --badge-amber-border: rgba(245, 158, 11, 0.28);
+  --badge-danger-ink: #fb7185;
+  --badge-danger-bg: rgba(244, 63, 94, 0.14);
+  --badge-danger-border: rgba(251, 113, 133, 0.28);
+  --icon-btn-bg: rgba(255, 255, 255, 0.05);
+  --icon-btn-border: rgba(255, 255, 255, 0.08);
+  --icon-btn-ink: #cbd5e1;
+  --icon-btn-hover-bg: rgba(229, 185, 76, 0.16);
+  --icon-btn-hover-ink: #e5b94c;
+  --icon-btn-hover-border: rgba(229, 185, 76, 0.35);
+}
+/* Executive light */
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-canvas: #f4f6fa;
+  --bg-header: rgba(255, 255, 255, 0.82);
+  --bg-surface: #ffffff;
+  --bg-solid: #ffffff;
+  --bg-surface-subtle: #f6f8fc;
+  --bg-th: #f8fafc;
+  --bg-popover: rgba(255, 255, 255, 0.97);
+  --border-header: #e4e8f0;
+  --border-subtle: #e4e8f0;
+  --border-strong: #d9dfea;
+  --text-primary: #0b1221;
+  --text-secondary: #3b4660;
+  --text-muted: #667189;
+  --accent: #8a6209;
+  --emerald: #047857;
+  --rose: #be123c;
+  --primary-bg: #0b1221;
+  --primary-ink: #ffffff;
+  --primary-glow: rgba(229, 185, 76, 0.32);
+  --gold-tint: rgba(200, 150, 46, 0.12);
+  --focus-ring: rgba(200, 150, 46, 0.32);
+  --card-shadow:
+    0 1px 2px rgba(11, 18, 33, 0.04), 0 4px 12px rgba(11, 18, 33, 0.04),
+    0 16px 36px rgba(11, 18, 33, 0.05);
+  --card-shadow-hover:
+    0 2px 4px rgba(11, 18, 33, 0.05), 0 10px 24px rgba(11, 18, 33, 0.07),
+    0 26px 52px rgba(11, 18, 33, 0.08);
+  --pop-shadow: 0 24px 70px rgba(11, 18, 33, 0.22);
+  --shade: rgba(11, 18, 33, 0.38);
+  --row-hover: rgba(15, 23, 42, 0.025);
+  --badge-success-ink: #047857;
+  --badge-success-bg: rgba(16, 185, 129, 0.12);
+  --badge-success-border: rgba(16, 185, 129, 0.24);
+  --badge-info-ink: #0369a1;
+  --badge-info-bg: rgba(14, 165, 233, 0.12);
+  --badge-info-border: rgba(14, 165, 233, 0.26);
+  --badge-amber-ink: #b45309;
+  --badge-amber-bg: rgba(217, 119, 6, 0.12);
+  --badge-amber-border: rgba(217, 119, 6, 0.26);
+  --badge-danger-ink: #be123c;
+  --badge-danger-bg: rgba(225, 29, 72, 0.11);
+  --badge-danger-border: rgba(225, 29, 72, 0.24);
+  --icon-btn-bg: rgba(241, 245, 249, 0.78);
+  --icon-btn-border: rgba(226, 232, 240, 0.9);
+  --icon-btn-ink: #475569;
+  --icon-btn-hover-bg: #0b1221;
+  --icon-btn-hover-ink: #f4d98a;
+  --icon-btn-hover-border: #0b1221;
+}

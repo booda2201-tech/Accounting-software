@@ -1,0 +1,55 @@
+@use './styles/variables';
+@use './styles/mixins';
+@use './styles/theme';
+@use './styles/glass';
+@use './styles/animations';
+@use './styles/luxury';
+@use './styles/workspace';
+@use './styles/polish';
+@use './styles/print';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+  direction: rtl;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+body,
+button,
+input,
+select,
+textarea,
+table {
+  letter-spacing: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+.tabular,
+.money,
+td.numeric {
+  font-variant-numeric: tabular-nums;
+}
+[data-theme='dark'] body {
+  background-attachment: fixed;
+  background-image:
+    radial-gradient(circle at 82% 0%, rgba(229, 185, 76, 0.055), transparent 24%),
+    radial-gradient(circle at 20% 100%, rgba(16, 185, 129, 0.04), transparent 26%);
+}

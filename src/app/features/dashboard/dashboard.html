@@ -1,0 +1,293 @@
+<div class="page-heading">
+  <div>
+    <span class="eyebrow">{{ i18n.tr('overviewEyebrow') }} · {{ pack().countryCode }}</span>
+    <h1>{{ i18n.tr('execTitle') }}</h1>
+    <p>{{ tenantName() }} · {{ tenants.selectedPeriod().name }}</p>
+  </div>
+  <div class="heading-actions">
+    <button type="button" class="btn-whatsapp" (click)="waOpen.set(true)">
+      <svg lucideMessageCircle [size]="15"></svg> {{ i18n.tr('whatsappBrief') }}
+    </button>
+    <button class="secondary-btn" (click)="export()">
+      <svg lucideDownload [size]="16" strokeWidth="1.75"></svg>{{ i18n.tr('exportCsv') }}</button
+    ><button class="primary-small" routerLink="/reports">
+      <svg lucideChartLine [size]="16" strokeWidth="1.75"></svg>{{ i18n.tr('reports') }}
+    </button>
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <article class="kpi-card">
+    <div class="kpi-top">
+      <div class="metric-label">
+        <span class="metric-icon gold"
+          ><svg lucideChartLine [size]="18" strokeWidth="1.75"></svg></span
+        ><span>{{ i18n.tr('netProfit') }}</span>
+      </div>
+      <i
+        class="trend"
+        [class.up]="!trend('profit').startsWith('-')"
+        [class.down]="trend('profit').startsWith('-')"
+        ><svg lucideArrowUpRight [size]="12"></svg><bdi>{{ trend('profit') }}</bdi></i
+      >
+    </div>
+    <strong class="money">{{ money(current().profit) }}</strong><svg
+      class="spark"
+      viewBox="0 0 220 54"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="sparkGold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#E5B94C" stop-opacity=".24" />
+          <stop offset="1" stop-color="#E5B94C" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path
+        class="spark-area"
+        [attr.d]="spark('profit') + ' L220 54 L0 54 Z'"
+        fill="url(#sparkGold)"
+      />
+      <path [attr.d]="spark('profit')" fill="none" stroke="#E5B94C" stroke-width="2" /></svg
+    ><small>{{ i18n.tr('netMargin') }} {{ current().margin }}%</small>
+  </article>
+  <article class="kpi-card">
+    <div class="kpi-top">
+      <div class="metric-label">
+        <span class="metric-icon mint"
+          ><svg lucideReceiptText [size]="18" strokeWidth="1.75"></svg></span
+        ><span>{{ i18n.tr('totalRevenue') }}</span>
+      </div>
+      <i
+        class="trend"
+        [class.up]="!trend('revenue').startsWith('-')"
+        [class.down]="trend('revenue').startsWith('-')"
+        ><svg lucideArrowUpRight [size]="12"></svg><bdi>{{ trend('revenue') }}</bdi></i
+      >
+    </div>
+    <strong class="money">{{ money(current().revenue) }}</strong><svg
+      class="spark"
+      viewBox="0 0 220 54"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="sparkMint" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#10B981" stop-opacity=".22" />
+          <stop offset="1" stop-color="#10B981" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path [attr.d]="spark('revenue') + ' L220 54 L0 54 Z'" fill="url(#sparkMint)" />
+      <path [attr.d]="spark('revenue')" fill="none" stroke="#10B981" stroke-width="2" /></svg
+    ><small>{{ i18n.tr('revBeforeTax') }}</small>
+  </article>
+  <article class="kpi-card">
+    <div class="kpi-top">
+      <div class="metric-label">
+        <span class="metric-icon coral"
+          ><svg lucideWalletCards [size]="18" strokeWidth="1.75"></svg></span
+        ><span>{{ i18n.tr('totalExpenses') }}</span>
+      </div>
+      <i
+        class="trend"
+        [class.up]="!trend('costs').startsWith('-')"
+        [class.down]="trend('costs').startsWith('-')"
+        ><svg lucideArrowUpRight [size]="12"></svg><bdi>{{ trend('costs') }}</bdi></i
+      >
+    </div>
+    <strong class="money">{{ money(current().costs) }}</strong><svg
+      class="spark"
+      viewBox="0 0 220 54"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="sparkCoral" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#F43F5E" stop-opacity=".20" />
+          <stop offset="1" stop-color="#F43F5E" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path [attr.d]="spark('costs') + ' L220 54 L0 54 Z'" fill="url(#sparkCoral)" />
+      <path [attr.d]="spark('costs')" fill="none" stroke="#F43F5E" stroke-width="2" /></svg
+    ><small
+      >{{ current().revenue ? (100 - current().margin | number: '1.1-1') : 0 }}% {{ i18n.tr('ofRevenue') }}</small
+    >
+  </article>
+  <article class="kpi-card">
+    <div class="kpi-top">
+      <div class="metric-label">
+        <span class="metric-icon slate"
+          ><svg lucideLandmark [size]="18" strokeWidth="1.75"></svg></span
+        ><span>{{ i18n.tr('cashAndBanks') }}</span>
+      </div>
+      <i
+        class="trend"
+        [class.up]="!trend('total').startsWith('-')"
+        [class.down]="trend('total').startsWith('-')"
+        ><svg lucideArrowUpRight [size]="12"></svg><bdi>{{ trend('total') }}</bdi></i
+      >
+    </div>
+    <strong class="money">{{ money(current().total) }}</strong><svg
+      class="spark"
+      viewBox="0 0 220 54"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="sparkSlate" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#94A3B8" stop-opacity=".18" />
+          <stop offset="1" stop-color="#94A3B8" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path [attr.d]="spark('total') + ' L220 54 L0 54 Z'" fill="url(#sparkSlate)" />
+      <path [attr.d]="spark('total')" fill="none" stroke="#94A3B8" stroke-width="2" /></svg
+    ><small>{{ i18n.tr('cashBankHint') }}</small>
+  </article>
+</section>
+
+<section class="analytics-grid">
+  <article class="panel cashflow-panel">
+    <div class="panel-head">
+      <div>
+        <span>{{ i18n.tr('cashflowSub') }} {{ tenants.selectedPeriod().name }}</span>
+        <h2>{{ i18n.tr('revVsExp') }}</h2>
+      </div>
+      <div class="period-tabs">
+        @for (item of ranges; track item.months) {
+          <button
+            [class.active]="range() === item.months"
+            [attr.aria-pressed]="range() === item.months"
+            (click)="range.set(item.months)"
+          >
+            {{ item.label }}
+          </button>
+        }
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas #cashflow></canvas>
+    </div>
+  </article>
+  <article class="panel expense-panel">
+    <div class="panel-head">
+      <div>
+        <span>{{ i18n.tr('expDist') }}</span>
+        <h2>{{ i18n.tr('byCategory') }}</h2>
+      </div>
+    </div>
+    <div class="chart-wrap donut"><canvas #expense></canvas></div>
+  </article>
+</section>
+
+<section class="widgets-grid">
+  <article class="panel balances">
+    <div class="panel-head">
+      <h2>{{ i18n.tr('treasuryAccounts') }}</h2>
+      <a routerLink="/treasury">{{ i18n.tr('viewAll') }}</a>
+    </div>
+    @for (acc of treasuryRows(); track acc.id) {
+      <div class="balance-row">
+        <div class="balance-icon" [class.bank]="acc.isBank">
+          @if (acc.isBank) {
+            <svg lucideLandmark [size]="17" strokeWidth="1.75"></svg>
+          } @else {
+            <svg lucideWalletCards [size]="17" strokeWidth="1.75"></svg>
+          }
+        </div>
+        <div><b>{{ acc.name }}</b><span>{{ acc.sub }}</span></div>
+        <strong class="money">{{ money(acc.balance) }}</strong>
+        <div class="progress"><i [style.width.%]="current().total ? (100 * acc.balance) / current().total : 0"></i></div>
+      </div>
+    }
+  </article>
+  <article class="panel aging">
+    <div class="panel-head">
+      <h2>{{ i18n.tr('agingTitle') }}</h2>
+      <div class="aging-links">
+        <a routerLink="/sales/customers">{{ i18n.tr('customers') }}</a>
+        <a routerLink="/purchases/vendors">{{ i18n.tr('vendors') }}</a>
+      </div>
+    </div>
+    <div class="aging-head"><span>{{ i18n.tr('period') }}</span><b>{{ i18n.tr('customers') }} ({{ symbol() }})</b><b>{{ i18n.tr('vendors') }} ({{ symbol() }})</b></div>
+    @for (a of aging(); track a.name; let i = $index) {
+      <div class="aging-row" [class.overdue]="i > 0 && (a.ar > 0 || a.ap > 0)">
+        <span>{{ a.name }}</span>
+        <b class="num" [class.zero]="a.ar === 0" [class.overdue-val]="i > 0 && a.ar > 0">{{
+          a.ar | mizanMoney:false
+        }}</b>
+        <b class="num" [class.zero]="a.ap === 0" [class.overdue-val]="i > 0 && a.ap > 0">{{
+          a.ap | mizanMoney:false
+        }}</b>
+      </div>
+    }
+  </article>
+  <article class="panel alerts">
+    <div class="panel-head"><h2>{{ i18n.tr('opsAlerts') }}</h2></div>
+    <a routerLink="/sales/invoices"
+      ><i class="rose-dot"></i>
+      <div><b>{{ i18n.tr('overdueInv') }}</b><span>{{ i18n.tr('followCollection') }}</span></div>
+      <em>{{ overdue() }}</em></a
+    >
+    <a routerLink="/treasury"
+      ><i class="gold-dot"></i>
+      <div><b>{{ i18n.tr('pendingCheques') }}</b><span>{{ i18n.tr('treasuryAndBanks') }}</span></div>
+      <em>{{ pending() }}</em></a
+    >
+    <a routerLink="/inventory"
+      ><i class="rose-dot"></i>
+      <div><b>{{ i18n.tr('lowStock') }}</b><span>{{ i18n.tr('reviewInventory') }}</span></div>
+      <em>{{ low() }}</em></a
+    >
+  </article>
+</section>
+<section class="panel activity">
+  <div class="panel-head">
+    <div>
+      <span>{{ i18n.tr('recentActivity') }}</span>
+      <h2>{{ i18n.tr('activityTitle') }}</h2>
+    </div>
+    <a routerLink="/admin/audit-log">{{ i18n.tr('viewLog') }}</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ i18n.tr('reference') }}</th>
+          <th>{{ i18n.tr('operation') }}</th>
+          <th>{{ i18n.tr('user') }}</th>
+          <th>{{ i18n.tr('dateTime') }}</th>
+          <th>{{ i18n.tr('status') }}</th>
+          <th class="actions-col">{{ i18n.tr('actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let row of tenants.audit().slice(0, 5)">
+          <td [attr.data-label]="i18n.tr('reference')" class="numeric">{{ row.reference }}</td>
+          <td [attr.data-label]="i18n.tr('operation')">{{ row.action }}</td>
+          <td [attr.data-label]="i18n.tr('user')">{{ row.user }}</td>
+          <td [attr.data-label]="i18n.tr('dateTime')" class="numeric">{{ row.timestamp }}</td>
+          <td [attr.data-label]="i18n.tr('status')"><span class="status">{{ i18n.tr('done') }}</span></td>
+          <td [attr.data-label]="i18n.tr('actions')" class="actions-col">
+            <div class="row-cell">
+              <a
+                class="icon-action"
+                [title]="i18n.tr('preview')"
+                [attr.aria-label]="i18n.tr('preview')"
+                routerLink="/admin/audit-log"
+                [queryParams]="{ q: row.reference }"
+                ><svg lucideEye [size]="16" aria-hidden="true"></svg
+              ></a>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+@if (waOpen()) {
+  <app-whatsapp-modal
+    heading="ملخص يومي للمدير عبر واتساب"
+    [message]="dailyBrief()"
+    (closed)="waOpen.set(false)"
+  />
+}

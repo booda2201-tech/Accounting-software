@@ -1,0 +1,88 @@
+<div class="picker" [class.compact]="compact()">
+  <button
+    #trigger
+    type="button"
+    class="trigger"
+    [id]="idBase()"
+    [disabled]="disabled()"
+    [attr.tabindex]="open() ? -1 : null"
+    [attr.aria-label]="(label() || placeholder()) + ' ' + (selected()?.code || '') + ' ' + (selected()?.name || '')"
+    aria-haspopup="listbox"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="open() ? idBase() + '-list' : null"
+    (click)="open() ? close(true) : show()"
+    (keydown.arrowdown)="$event.preventDefault(); show()"
+    (keydown.arrowup)="$event.preventDefault(); show()"
+  >
+    @if (selected()?.code) {
+      <bdi class="code">{{ selected()?.code }}</bdi>
+    } @else if (!compact()) {
+      <svg lucideLayers [size]="16" aria-hidden="true"></svg>
+    }
+    <span class="name" [class.placeholder]="!selected()">{{ selected()?.name || placeholder() }}</span>
+    <svg class="chevron" lucideChevronDown [size]="16" aria-hidden="true"></svg>
+  </button>
+  @if (open()) {
+    <div
+      #popup
+      appOverlayPortal
+      class="popup"
+      [style.left.px]="box().left"
+      [style.top.px]="box().top"
+      [style.width.px]="box().width"
+      [style.max-height.px]="box().maxHeight"
+    >
+      <div class="search">
+        <svg lucideSearch [size]="16" aria-hidden="true"></svg>
+        <input
+          #search
+          type="search"
+          role="combobox"
+          autocomplete="off"
+          aria-expanded="true"
+          aria-autocomplete="list"
+          [attr.aria-controls]="idBase() + '-list'"
+          [attr.aria-activedescendant]="results().length ? idBase() + '-item-' + active() : null"
+          [attr.aria-label]="'بحث في ' + (label() || placeholder())"
+          [placeholder]="searchPlaceholder() || (selected()?.code ? 'ابحث باسم الحساب أو رقمه' : 'اكتب للبحث...')"
+          (input)="filter(search.value)"
+          (keydown)="navigate($event)"
+        />
+        <kbd>{{ results().length }}</kbd>
+      </div>
+      <div
+        class="list"
+        role="listbox"
+        tabindex="-1"
+        [id]="idBase() + '-list'"
+        [attr.aria-label]="label() || placeholder()"
+      >
+        @for (option of results(); track option.id; let i = $index) {
+          <div
+            #row
+            role="option"
+            [id]="idBase() + '-item-' + i"
+            [attr.aria-selected]="option.id === value()"
+            [class.active]="i === active()"
+            (mousedown)="$event.preventDefault()"
+            (mousemove)="active.set(i)"
+            (click)="choose(option)"
+          >
+            @if (option.code) {
+              <bdi class="code">{{ option.code }}</bdi>
+            }
+            <span class="name">{{ option.name }}</span>
+            @if (option.hint) {
+              <small class="hint">{{ option.hint }}</small>
+            }
+            @if (option.id === value()) {
+              <svg lucideCheck [size]="16" strokeWidth="2.5" aria-hidden="true"></svg>
+            }
+          </div>
+        } @empty {
+          <p role="status">لا توجد نتائج مطابقة</p>
+        }
+      </div>
+    </div>
+  }
+</div>

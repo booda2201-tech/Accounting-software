@@ -1,0 +1,273 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button class="primary-btn" (click)="open()">
+        <svg lucidePlus [size]="16" strokeWidth="2"></svg>
+        {{ isBudgets ? 'إعداد موازنة' : 'جدول دوري جديد' }}
+      </button>
+    </div>
+  </div>
+
+  @if (isBudgets) {
+    <div class="stats">
+      <article>
+        <span>إجمالي المقدر (Budget)</span>
+        <strong>{{ totalBudgeted() | mizanMoney }}</strong>
+        <small>{{ budgetRows().length }} بنود موازنة</small>
+      </article>
+      <article>
+        <span>إجمالي الفعلي (Actual)</span>
+        <strong>{{ totalActual() | mizanMoney }}</strong>
+        <small>مسحوب لحظياً من الأستاذ العام</small>
+      </article>
+      <article>
+        <span>صافي الانحراف</span>
+        <strong class="gold">{{ (totalBudgeted() - totalActual()) | mizanMoney }}</strong>
+        <small>المقدر ناقص الفعلي</small>
+      </article>
+      <article>
+        <span>بنود تجاوزت الحد</span>
+        <strong [class.red]="overBudgetCount() > 0" [class.green]="overBudgetCount() === 0">{{ overBudgetCount() }}</strong>
+        <small>تحتاج متابعة إدارية</small>
+      </article>
+    </div>
+
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث بالحساب أو الكود أو الملاحظات..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+        <div class="tabs">
+          @for (c of ['الكل', ...book().centers]; track c) {
+            <button [class.active]="filter() === c" (click)="setFilter(c)">{{ c }}</button>
+          }
+        </div>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>الحساب</th>
+            <th>المركز / الفترة</th>
+            <th>المقدر (Budget)</th>
+            <th>الفعلي (Actual)</th>
+            <th>الانحراف</th>
+            <th>نسبة التحقيق</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of pagedBudgets(); track r.id) {
+            <tr>
+              <td data-label="الحساب">
+                <bdi class="gold">{{ r.accountCode }}</bdi> · {{ r.accountName }}
+                @if (r.notes) {
+                  <small>{{ r.notes }}</small>
+                }
+              </td>
+              <td data-label="المركز / الفترة">{{ r.center }}<small>{{ r.period }} {{ r.year }}</small></td>
+              <td data-label="المقدر">{{ r.budgetAmount | mizanMoney }}</td>
+              <td data-label="الفعلي"><b>{{ r.actual | mizanMoney }}</b></td>
+              <td data-label="الانحراف" [class.green]="r.healthy" [class.red]="!r.healthy">
+                <b>{{ r.variance | mizanMoney }}</b>
+              </td>
+              <td data-label="نسبة التحقيق">
+                <span class="badge" [class.warn]="!r.healthy">{{ r.pct }}%</span>
+                <div class="track">
+                  <i [class.low]="!r.healthy" [style.width.%]="r.pct > 100 ? 100 : r.pct"></i>
+                </div>
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell">
+                  <button
+                    type="button"
+                    class="icon-action danger"
+                    title="حذف"
+                    aria-label="حذف"
+                    (click)="removeBudget(r)"
+                  >
+                    <svg lucideTrash2 [size]="15"></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="hint">لا توجد بنود موازنة مطابقة للبحث</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visibleBudgets().length" [page]="page()" (pageChange)="page.set($event)" label="بند" />
+    </section>
+
+    @if (modal() === 'budget') {
+      <app-sheet [centered]="true" heading="إعداد بند موازنة تقديرية" (closed)="close()">
+        <div class="stack">
+          <div class="field">
+            <span>الحساب</span>
+            <app-combobox label="الحساب" [options]="pnlAccounts()" [(ngModel)]="budgetForm.accountId" />
+          </div>
+          <div class="columns">
+            <div class="field">
+              <span>مركز التكلفة</span>
+              <app-combobox label="المركز" [options]="all(book().centers)" [(ngModel)]="budgetForm.center" />
+            </div>
+            <div class="field">
+              <span>الفترة</span>
+              <app-combobox label="الفترة" [options]="periodOptions" [(ngModel)]="budgetForm.period" />
+            </div>
+          </div>
+          <label>المبلغ المقدر ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="budgetForm.budgetAmount" /></label>
+          <label>ملاحظات<input [(ngModel)]="budgetForm.notes" placeholder="افتراضات الموازنة" /></label>
+          <button class="primary-full" (click)="saveBudget()">حفظ الموازنة</button>
+        </div>
+      </app-sheet>
+    }
+  } @else {
+    <div class="stats">
+      <article>
+        <span>الجداول الدورية</span>
+        <strong>{{ book().recurring.length }}</strong>
+        <small>قيود وفواتير متكررة</small>
+      </article>
+      <article>
+        <span>الجداول النشطة</span>
+        <strong class="green">{{ activeRecCount() }}</strong>
+        <small>جاهزة للتنفيذ الآلي</small>
+      </article>
+      <article>
+        <span>الالتزام الشهري</span>
+        <strong class="gold">{{ monthlyCommitment() | mizanMoney }}</strong>
+        <small>إجمالي الجداول الشهرية النشطة</small>
+      </article>
+      <article>
+        <span>إجمالي التنفيذات</span>
+        <strong>{{ totalRuns() }}</strong>
+        <small>حركات مُرحّلة سابقاً</small>
+      </article>
+    </div>
+
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث باسم الجدول أو المركز..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+        <div class="tabs">
+          @for (f of ['الكل', 'نشط', 'متوقف']; track f) {
+            <button [class.active]="filter() === f" (click)="setFilter(f)">{{ f }}</button>
+          }
+        </div>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>اسم الجدول</th>
+            <th>النوع</th>
+            <th>التكرار</th>
+            <th>التنفيذ القادم</th>
+            <th>القيمة</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of pagedRecurring(); track r.id) {
+            <tr>
+              <td data-label="اسم الجدول">
+                <b>{{ r.name }}</b>
+                <small>{{ r.center }} · نُفّذ {{ r.runCount }} مرة</small>
+              </td>
+              <td data-label="النوع">
+                <span class="badge" [class.info]="r.kind === 'invoice'">{{
+                  r.kind === 'journal' ? 'قيد يومية' : 'فاتورة مبيعات'
+                }}</span>
+              </td>
+              <td data-label="التكرار">{{ r.frequency }}</td>
+              <td data-label="التنفيذ القادم" class="numeric">{{ r.nextDate }}</td>
+              <td data-label="القيمة"><b>{{ r.amount | mizanMoney }}</b></td>
+              <td data-label="الحالة">
+                <span class="badge" [class.amber]="!r.active">{{ r.active ? 'نشط' : 'متوقف مؤقتاً' }}</span>
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell stock-actions">
+                  <button type="button" class="pill-add" (click)="runNow(r)">
+                    <svg lucidePlay [size]="13"></svg> تنفيذ الآن
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-action"
+                    [title]="r.active ? 'إيقاف مؤقت' : 'استئناف'"
+                    [attr.aria-label]="r.active ? 'إيقاف مؤقت' : 'استئناف'"
+                    (click)="toggleRec(r)"
+                  >
+                    @if (r.active) {
+                      <svg lucidePause [size]="15"></svg>
+                    } @else {
+                      <svg lucidePlay [size]="15"></svg>
+                    }
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="hint">لا توجد جداول دورية مطابقة للبحث</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visibleRecurring().length" [page]="page()" (pageChange)="page.set($event)" label="جدول" />
+    </section>
+
+    @if (modal() === 'recurring') {
+      <app-sheet heading="إنشاء جدول دوري جديد" (closed)="close()">
+        <div class="stack">
+          <label>اسم الجدول<input [(ngModel)]="recForm.name" placeholder="مثال: إيجار المستودع الشهري" /></label>
+          <div class="columns">
+            <div class="field">
+              <span>نوع الحركة</span>
+              <app-combobox label="النوع" [options]="recKindOptions" [(ngModel)]="recForm.kind" />
+            </div>
+            <div class="field">
+              <span>التكرار</span>
+              <app-combobox label="التكرار" [options]="freqOptions" [(ngModel)]="recForm.frequency" />
+            </div>
+          </div>
+          <div class="columns">
+            <label>القيمة ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="recForm.amount" /></label>
+            <label>تاريخ التنفيذ القادم<input type="date" [(ngModel)]="recForm.nextDate" /></label>
+          </div>
+          <div class="field">
+            <span>مركز التكلفة</span>
+            <app-combobox label="المركز" [options]="opts(book().centers)" [(ngModel)]="recForm.center" />
+          </div>
+          @if (recForm.kind === 'journal') {
+            <div class="columns">
+              <div class="field">
+                <span>الحساب المدين</span>
+                <app-combobox label="المدين" [options]="allAccountOptions()" [(ngModel)]="recForm.debitAccountId" />
+              </div>
+              <div class="field">
+                <span>الحساب الدائن</span>
+                <app-combobox label="الدائن" [options]="allAccountOptions()" [(ngModel)]="recForm.creditAccountId" />
+              </div>
+            </div>
+          } @else {
+            <div class="field">
+              <span>العميل</span>
+              <app-combobox label="العميل" [options]="customerOptions()" [(ngModel)]="recForm.partyId" />
+            </div>
+          }
+          <button class="primary-full" (click)="saveRecurring()">حفظ الجدول الدوري</button>
+        </div>
+      </app-sheet>
+    }
+  }
+</div>

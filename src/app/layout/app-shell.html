@@ -1,0 +1,171 @@
+<div
+  class="app-shell"
+  [class.sidebar-open]="sidebarOpen()"
+  [class.sidebar-collapsed]="sidebarCollapsed()"
+  (keydown.escape)="sidebarOpen.set(false); paletteOpen.set(false); quickOpen.set(false)"
+>
+  @if (sidebarOpen()) {
+    <button
+      class="drawer-backdrop"
+      aria-label="إغلاق القائمة"
+      (click)="sidebarOpen.set(false)"
+    ></button>
+  }
+  <app-sidebar
+    [groups]="nav()"
+    [companies]="companies()"
+    [selectedTenantId]="tenants.selectedTenant().id"
+    [collapsed]="sidebarCollapsed() && !sidebarOpen()"
+    (tenantChanged)="switchTenant($event)"
+    (toggleCollapse)="toggleRail()"
+    (navigated)="sidebarOpen.set(false)"
+  />
+
+  @if (tenants.toast(); as message) {
+    @for (seq of [tenants.toastSeq()]; track seq) {
+      <div class="demo-toast no-print" role="status" (click)="tenants.toast.set('')">
+        <i class="dot"></i><span>{{ message }}</span><i class="bar"></i>
+      </div>
+    }
+  }
+  <main class="main-region">
+    <header class="app-header no-print">
+      <button
+        class="icon-btn collapse-btn"
+        (click)="sidebarOpen.set(true)"
+        title="فتح القائمة"
+        [attr.aria-expanded]="sidebarOpen()"
+      >
+        <svg lucidePanelLeftClose [size]="18" strokeWidth="1.75"></svg>
+      </button>
+      <button class="command-trigger" [attr.aria-label]="i18n.tr('searchPlaceholder')" (click)="palette()">
+        <svg lucideSearch [size]="17" strokeWidth="1.75"></svg><b>{{ i18n.tr('searchPlaceholder') }}</b
+        ><kbd>Ctrl K</kbd>
+      </button>
+      <div class="header-actions">
+        <app-dropdown
+          [label]="i18n.tr('periodLabel')"
+          [options]="tenants.periods"
+          [value]="tenants.periodId()"
+          (changed)="period($event)"
+        />
+        <div class="quick-create-wrap" (appClickOutside)="quickOpen.set(false)">
+          <button class="primary-btn" (click)="quickOpen.set(!quickOpen())">
+            <svg lucidePlus [size]="17" strokeWidth="1.75"></svg> {{ i18n.tr('newTransaction') }}
+          </button>
+          <div class="quick-menu" *ngIf="quickOpen()">
+            @let m = tenants.selectedTenant().modules;
+            @if (m.accounting) {
+              <a routerLink="/accounting/journal-entries" (click)="quickOpen.set(false)"
+                >{{ i18n.tr('journalEntry') }}</a
+              >
+            }
+            @if (m.sales) {
+              <button (click)="quick('/sales/invoices')">{{ i18n.tr('salesInvoice') }}</button>
+            }
+            @if (m.purchases) {
+              <button (click)="quick('/purchases/bills')">{{ i18n.tr('purchaseBill') }}</button>
+            }
+            @if (m.treasury) {
+              <button (click)="quick('/expenses')">{{ i18n.tr('operatingExpense') }}</button
+              ><button (click)="quick('/treasury', 'قبض')">{{ i18n.tr('receiptVoucher') }}</button
+              ><button (click)="quick('/treasury', 'صرف')">{{ i18n.tr('paymentVoucher') }}</button>
+            }
+            @if (m.aiCopilot) {
+              <button (click)="quickOpen.set(false); ocrOpen.set(true)">
+                {{ i18n.tr('ocrScanner') }}
+              </button>
+            }
+          </div>
+        </div>
+        <button
+          type="button"
+          class="lang-pill"
+          (click)="i18n.toggle()"
+          [title]="i18n.isEn() ? 'التحويل إلى العربية' : 'Switch to English'"
+          [attr.aria-label]="i18n.isEn() ? 'Switch to Arabic' : 'Switch to English'"
+        >
+          <span [class.active]="!i18n.isEn()">AR</span>
+          <i aria-hidden="true">|</i>
+          <span [class.active]="i18n.isEn()">EN</span>
+        </button>
+        @if (tenants.selectedTenant().modules.aiCopilot) {
+          <button class="icon-btn" [title]="i18n.pageTitle('المساعد المالي الذكي (Mizan AI)')" routerLink="/ai-assistant">
+            <svg lucideSparkles [size]="18" strokeWidth="1.75" style="color: var(--accent)"></svg>
+          </button>
+        }
+        <button
+          class="icon-btn"
+          (click)="toggleTheme()"
+          [title]="tenants.theme() === 'dark' ? i18n.tr('lightMode') : i18n.tr('darkMode')"
+        >
+          <svg lucideSun *ngIf="tenants.theme() === 'dark'" [size]="18" strokeWidth="1.75"></svg
+          ><svg lucideMoon *ngIf="tenants.theme() === 'light'" [size]="18" strokeWidth="1.75"></svg>
+        </button>
+        <button class="icon-btn notification-btn" [title]="i18n.tr('auditLog')" routerLink="/admin/audit-log">
+          <svg lucideBell [size]="18" strokeWidth="1.75"></svg><i></i>
+        </button>
+        <button class="avatar" routerLink="/admin/users" [title]="tenants.book().users[0].name">
+          {{ initials }}
+        </button>
+      </div>
+    </header>
+
+    <div class="main-content" [class.switching]="switching()"><router-outlet (activate)="visit()" /></div>
+  </main>
+
+  <div class="palette-backdrop" *ngIf="paletteOpen()" (click)="paletteOpen.set(false)">
+    <div
+      class="command-palette"
+      role="dialog"
+      aria-modal="true"
+      aria-label="البحث السريع"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="palette-search">
+        <svg lucideSearch [size]="18" strokeWidth="1.75"></svg
+        ><input
+          autofocus
+          autocomplete="off"
+          [value]="search()"
+          (input)="find($any($event.target).value)"
+          (keydown)="paletteKey($event)"
+          [placeholder]="i18n.tr('palettePlaceholder')"
+        /><kbd>ESC</kbd>
+      </div>
+      <div class="palette-results">
+        @for (group of groups(); track group.title) {
+          <div class="palette-group">
+            <span>{{ group.title }}</span>
+            @for (hit of group.items; track hit.key) {
+              <button
+                type="button"
+                class="palette-item"
+                [class.active]="hit.index === active()"
+                (mousemove)="active.set(hit.index)"
+                (click)="hit.run()"
+              >
+                <i [style.background]="hit.color || 'var(--gold)'"></i>
+                <b>{{ hit.label }}</b>
+                @if (hit.sub) {
+                  <small>{{ hit.sub }}</small>
+                }
+                <em>{{ hit.tag }}</em>
+              </button>
+            }
+          </div>
+        } @empty {
+          <p class="palette-empty">لا توجد نتائج مطابقة لـ «{{ search() }}»</p>
+        }
+      </div>
+      <div class="palette-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> {{ i18n.tr('navigate') }}</span>
+        <span><kbd>↵</kbd> {{ i18n.tr('open') }}</span>
+        <span><kbd>Esc</kbd> {{ i18n.tr('close') }}</span>
+      </div>
+    </div>
+  </div>
+  @if (ocrOpen()) {
+    <app-ocr-scanner (closed)="ocrOpen.set(false)" />
+  }
+</div>

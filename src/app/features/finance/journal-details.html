@@ -1,0 +1,106 @@
+<dialog
+  #drawer
+  aria-labelledby="entry-title"
+  (close)="closed.emit()"
+  (click)="$event.target === drawer && drawer.close()"
+>
+  <div class="frame">
+    <header>
+      <span class="book"><svg lucideBookOpen [size]="21"></svg></span>
+      <div>
+        <h2 id="entry-title">تفاصيل القيد</h2>
+        <bdi class="identifier" dir="ltr" aria-live="polite">{{ entry().number }}</bdi>
+      </div>
+      <button
+        class="dismiss"
+        type="button"
+        autofocus
+        aria-label="إغلاق التفاصيل"
+        (click)="drawer.close()"
+      >
+        <svg lucideX [size]="19"></svg>
+      </button>
+    </header>
+    <div #body class="body">
+      <div class="headline">
+        <h3>{{ entry().description || 'قيد يومية' }}</h3>
+        <span class="status" [class]="entry().status">{{ status[entry().status] }}</span>
+      </div>
+      <dl>
+        <div>
+          <dt><svg lucideCalendarDays [size]="15"></svg>تاريخ القيد</dt>
+          <dd>
+            <bdi dir="ltr">{{ entry().date }}</bdi>
+          </dd>
+        </div>
+        <div>
+          <dt><svg lucideHash [size]="15"></svg>المرجع</dt>
+          <dd>
+            <bdi>{{ entry().reference || '—' }}</bdi>
+          </dd>
+        </div>
+      </dl>
+      <div class="section-title">
+        <h4>حركات الحسابات</h4>
+        <span>{{ tenants.countryPack().currencyNameAr }} ({{ tenants.countryPack().currencyCode }})</span>
+      </div>
+      <div class="ledger">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">الحساب</th>
+              <th scope="col">مدين</th>
+              <th scope="col">دائن</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of lines(); track $index) {
+              <tr>
+                <th scope="row">
+                  <bdi dir="ltr" class="code">{{ line.account?.code }}</bdi>
+                  <span>{{ line.account?.name || line.accountId }}</span>
+                  @if (line.description && line.description !== entry().description) {
+                    <small>{{ line.description }}</small>
+                  }
+                  @if (line.costCenterId) {
+                    <small>{{ line.costCenterId }}</small>
+                  }
+                </th>
+                <td [class.empty]="!line.debit">
+                  {{ line.debit ? (line.debit | mizanMoney:false) : '—' }}
+                </td>
+                <td [class.empty]="!line.credit">
+                  {{ line.credit ? (line.credit | mizanMoney:false) : '—' }}
+                </td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">الإجمالي</th>
+              <td>{{ totals().totalDebit | mizanMoney:false }}</td>
+              <td>{{ totals().totalCredit | mizanMoney:false }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="verification" [class.bad]="!totals().balanced">
+        @if (totals().balanced) {
+          <svg lucideCircleCheck [size]="18"></svg>القيد متزن
+        } @else {
+          <svg lucideCircleAlert [size]="18"></svg>القيد غير متزن
+        }
+        <span>الفرق　{{ totals().difference | mizanMoney }}</span>
+      </div>
+    </div>
+    <footer>
+      <button type="button" (click)="move(-1)" [disabled]="index() <= 0">
+        <svg lucideChevronRight [size]="16"></svg>السابق
+      </button>
+      <span>{{ index() + 1 }} من {{ entries().length }}</span>
+      <button type="button" (click)="move(1)" [disabled]="index() >= entries().length - 1">
+        التالي<svg lucideChevronLeft [size]="16"></svg>
+      </button>
+    </footer>
+  </div>
+</dialog>

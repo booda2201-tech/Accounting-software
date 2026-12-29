@@ -1,0 +1,137 @@
+<div class="workspace">
+  <div class="page-heading no-print">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button class="secondary-btn" (click)="print(tabs()[tab()])">طباعة</button
+      ><button class="primary-btn" (click)="export()">تصدير CSV</button>
+    </div>
+  </div>
+  <div class="tabs no-print">
+    @for (label of tabs(); track label; let i = $index) {
+      <button [class.active]="tab() === i" (click)="choose(i)">{{ label }}</button>
+    }
+  </div>
+  <div class="stats no-print">
+    <article>
+      <span>الإيرادات</span><strong>{{ profit().revenue | mizanMoney }}</strong>
+    </article>
+    <article>
+      <span>المصروفات</span><strong>{{ profit().costs | mizanMoney }}</strong>
+    </article>
+    <article>
+      <span>صافي الربح</span><strong class="green">{{ profit().profit | mizanMoney }}</strong>
+    </article>
+    <article>
+      <span>صافي الضريبة</span><strong class="gold">{{ vat() | mizanMoney }}</strong>
+    </article>
+  </div>
+  <section class="panel report-print-sheet">
+    <div class="report-print-head">
+      <div>
+        <h2>{{ company().name }}</h2>
+        <p>{{ company().address }}</p>
+        <p>{{ pack().taxIdLabelAr }}: <bdi dir="ltr">{{ company().taxId }}</bdi></p>
+      </div>
+      <div style="text-align: end">
+        <h2>{{ tabs()[tab()] }}</h2>
+        <p>العملة: {{ currencyLabel() }}</p>
+        <p>{{ tab() === 2 ? 'حتى ' + to() : from() + ' — ' + to() }}</p>
+      </div>
+    </div>
+    <div class="section-title">
+      <div>
+        <h2>{{ tabs()[tab()] }} · {{ company().name }}</h2>
+        <small>{{ currencyLabel() }} · {{ tab() === 2 ? 'حتى' : from() + ' — ' }} {{ to() }}</small>
+      </div>
+      <div class="button-row no-print">
+        @if (tab() === 3) {
+          <div class="field"><span>الحساب</span><app-combobox label="الحساب" [options]="accountChoices()" [ngModel]="account()" (ngModelChange)="account.set($event); page.set(1)" searchPlaceholder="ابحث بالكود أو اسم الحساب" /></div>
+        }
+        @if (tab() === 6) {
+          <app-combobox compact label="الجهة" [options]="agingOptions" [ngModel]="agingSide()" (ngModelChange)="agingSide.set($event); filter.set('الكل'); page.set(1)" />
+        }
+        @if (tab() === 7 && pack().whtEnabled) {
+          <app-combobox compact label="الربع" [options]="quarterOptions" [ngModel]="whtQuarter()" (ngModelChange)="whtQuarter.set($event); page.set(1)" />
+        }
+        @if (tab() === 8) {
+          <app-combobox compact label="الصنف" [options]="skuChoices()" [ngModel]="sku()" (ngModelChange)="sku.set($event); filter.set('الكل'); page.set(1)" searchPlaceholder="ابحث بكود الصنف" />
+        }
+        @if (tab() !== 2 && tab() !== 7 && tab() !== 8) {
+          <label
+            >من<input
+              type="date"
+              [ngModel]="from()"
+              (ngModelChange)="from.set($event); page.set(1)"
+              [max]="to()"
+          /></label>
+        }
+        @if (tab() !== 7 && tab() !== 8) {
+          <label
+            >إلى<input type="date" [ngModel]="to()" (ngModelChange)="to.set($event); page.set(1)" [min]="from()"
+          /></label>
+        }
+      </div>
+    </div>
+    <div class="tools no-print">
+      <input
+        type="search"
+        placeholder="بحث بالرمز أو اسم الحساب أو البيان..."
+        [ngModel]="search()"
+        (ngModelChange)="setSearch($event)"
+      />
+      @if (reportFilters().length) {
+        <div class="tabs" role="tablist" aria-label="تصفية بنود التقرير">
+          @for (f of reportFilters(); track f) {
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="filter() === f"
+              [class.active]="filter() === f"
+              (click)="setFilter(f)"
+            >
+              {{ f }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+    @let r = report();
+    @let list = filteredRows();
+    <table class="responsive">
+      <thead>
+        <tr>
+          @for (c of r.columns; track c) {
+            <th>{{ c }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of list; track $index) {
+          <tr [class.screen-hidden]="!inPage($index)">
+            @for (v of row; track $index) {
+              <td [attr.data-label]="r.columns[$index]">
+                <bdi>{{ formatCell(v) }}</bdi>
+              </td>
+            }
+          </tr>
+        } @empty {
+          <tr>
+            <td [attr.colspan]="r.columns.length" class="hint">لا توجد بنود مطابقة للبحث أو التصفية</td>
+          </tr>
+        }
+        <tr class="totals">
+          @for (v of r.footer; track $index) {
+            <td [attr.data-label]="r.columns[$index]">
+              <bdi>{{ formatCell(v) }}</bdi>
+            </td>
+          }
+        </tr>
+      </tbody>
+    </table>
+    <app-pager [total]="list.length" [page]="page()" (pageChange)="page.set($event)" label="بند" />
+  </section>
+</div>

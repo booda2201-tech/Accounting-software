@@ -1,0 +1,386 @@
+<div class="workspace">
+  <div class="page-heading no-print">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button class="secondary-btn" (click)="csv()">تصدير CSV</button>
+      <button class="primary-btn" (click)="open()">
+        <svg lucidePlus [size]="16" strokeWidth="2"></svg> {{ action }}
+      </button>
+    </div>
+  </div>
+
+  @if (isPo) {
+    <div class="stats">
+      <article>
+        <span>إجمالي أوامر الشراء</span>
+        <strong>{{ poTotal() | mizanMoney }}</strong>
+        <small>{{ book().purchaseOrders.length }} أمر شراء</small>
+      </article>
+      <article>
+        <span>بانتظار الاعتماد</span>
+        <strong class="gold">{{ poPending() }}</strong>
+        <small>تحتاج موافقة مالية</small>
+      </article>
+      <article>
+        <span>أوامر معتمدة</span>
+        <strong class="green">{{ poApproved() }}</strong>
+        <small>جاهزة للتحويل إلى فاتورة</small>
+      </article>
+      <article>
+        <span>تم تحويلها لفواتير</span>
+        <strong>{{ poConverted() }}</strong>
+        <small>مربوطة بالمشتريات</small>
+      </article>
+    </div>
+
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث برقم الأمر أو المورد أو المركز..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+        <div class="tabs">
+          @for (f of poFilters; track f) {
+            <button [class.active]="filter() === f" (click)="setFilter(f)">{{ f }}</button>
+          }
+        </div>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>رقم الأمر</th>
+            <th>المورد</th>
+            <th>التاريخ</th>
+            <th>الاستلام المتوقع</th>
+            <th>الإجمالي</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (po of pagedPos(); track po.id) {
+            <tr>
+              <td data-label="رقم الأمر" class="gold"><bdi>{{ po.number }}</bdi></td>
+              <td data-label="المورد">{{ partyName(po.partyId) }}<small>{{ po.center }}</small></td>
+              <td data-label="التاريخ" class="numeric">{{ po.date }}</td>
+              <td data-label="الاستلام المتوقع" class="numeric">{{ po.expectedDate }}</td>
+              <td data-label="الإجمالي">
+                <b>{{ po.total | mizanMoney }}</b><small>ضريبة {{ po.vat | mizanMoney }}</small>
+              </td>
+              <td data-label="الحالة">
+                <span
+                  class="badge"
+                  [class.info]="po.status === 'مسودة'"
+                  [class.amber]="po.status === 'بانتظار الاعتماد'"
+                  >{{ po.status }}</span
+                >
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell">
+                  @if (po.status === 'مسودة' || po.status === 'بانتظار الاعتماد') {
+                    <button type="button" class="pill-add" (click)="approvePo(po)">
+                      <svg lucideCheckCircle2 [size]="14"></svg> اعتماد
+                    </button>
+                  } @else if (po.status === 'معتمد') {
+                    <button type="button" class="btn-convert" (click)="convertPo(po)">
+                      تحويل إلى فاتورة مشتريات
+                    </button>
+                  } @else if (po.convertedBill) {
+                    <span class="converted-ref"><bdi>{{ po.convertedBill }}</bdi></span>
+                  }
+                  <button
+                    type="button"
+                    class="icon-action"
+                    title="معاينة"
+                    aria-label="معاينة"
+                    (click)="previewPo(po)"
+                  >
+                    <svg lucideEye [size]="16" aria-hidden="true"></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="hint">لا توجد أوامر شراء مطابقة</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visiblePos().length" [page]="page()" (pageChange)="page.set($event)" label="أمر شراء" />
+    </section>
+
+    @if (modal() === 'po') {
+      <app-sheet heading="أمر شراء جديد" (closed)="close()">
+        <div class="stack">
+          <div class="columns">
+            <div class="field">
+              <span>المورد</span>
+              <app-combobox label="المورد" [options]="vendorOptions()" [(ngModel)]="poForm.partyId" />
+            </div>
+            <div class="field">
+              <span>مركز التكلفة</span>
+              <app-combobox label="مركز التكلفة" [options]="opts(book().centers)" [(ngModel)]="poForm.center" />
+            </div>
+          </div>
+          <label>تاريخ التوريد المتوقع<input type="date" [(ngModel)]="poForm.expectedDate" /></label>
+          <div class="pair"><h2>بنود الطلب</h2><small>{{ t.date() }} · {{ pack().currencyCode }}</small></div>
+          @for (item of poForm.items; track item; let i = $index) {
+            <div class="columns">
+              <div class="field">
+                <span>الصنف</span>
+                <app-combobox
+                  [allowCustom]="true"
+                  label="الصنف"
+                  [options]="productOptions()"
+                  [ngModel]="item.name"
+                  (ngModelChange)="item.name = $event; fillProductPrice(item)"
+                />
+              </div>
+              <div class="columns">
+                <label>الكمية<input type="number" min="1" [(ngModel)]="item.qty" /></label>
+                <label>السعر<input type="number" min="0" [(ngModel)]="item.price" /></label>
+              </div>
+            </div>
+          }
+          <button class="quiet" (click)="addPoLine()">+ إضافة بند</button>
+          <label>ملاحظات<input [(ngModel)]="poForm.notes" placeholder="شروط التوريد والتسليم" /></label>
+          <div class="summary">
+            <div class="pair"><span>الصافي</span><b>{{ calcAmounts(poForm.items).subtotal | mizanMoney }}</b></div>
+            <div class="pair"><span>ضريبة {{ vatRate() }}%</span><b>{{ calcAmounts(poForm.items).vat | mizanMoney }}</b></div>
+            <div class="pair gold"><b>الإجمالي</b><strong>{{ calcAmounts(poForm.items).total | mizanMoney }}</strong></div>
+          </div>
+          <button class="primary-full" (click)="savePo()">حفظ أمر الشراء</button>
+        </div>
+      </app-sheet>
+    }
+
+    @if (modal() === 'po-preview' && selectedPo; as po) {
+      <app-sheet [centered]="true" [heading]="'أمر شراء · ' + po.number" (closed)="close()">
+        <div class="stack">
+          <div class="pair">
+            <b>{{ partyName(po.partyId) }}</b>
+            <span class="badge" [class.amber]="po.status === 'بانتظار الاعتماد'">{{ po.status }}</span>
+          </div>
+          <div class="summary">
+            @for (it of po.items; track $index) {
+              <div class="pair"><span>{{ it.name }} × {{ it.qty }}</span><b>{{ (it.qty * it.price) | mizanMoney }}</b></div>
+            }
+            <div class="pair gold"><b>الإجمالي شامل الضريبة</b><strong>{{ po.total | mizanMoney }}</strong></div>
+          </div>
+          @if (po.status === 'معتمد') {
+            <button class="primary-full" (click)="convertPo(po); close()">تحويل إلى فاتورة مشتريات</button>
+          }
+        </div>
+      </app-sheet>
+    }
+  } @else {
+    <div class="stats">
+      <article>
+        <span>{{ isCredit ? 'إجمالي الإشعارات الدائنة' : 'إجمالي الإشعارات المدينة' }}</span>
+        <strong>{{ notes().length }}</strong>
+        <small>مرتبطة بفواتير مرحلة</small>
+      </article>
+      <article>
+        <span>قيمة المرتجعات</span>
+        <strong class="gold">{{ notesTotal() | mizanMoney }}</strong>
+        <small>شامل ضريبة القيمة المضافة</small>
+      </article>
+      <article>
+        <span>{{ isCredit ? 'عكس ضريبة المخرجات' : 'عكس ضريبة المدخلات' }}</span>
+        <strong class="green">{{ notesVat() | mizanMoney }}</strong>
+        <small>تُعكس تلقائياً في الإقرار</small>
+      </article>
+      <article>
+        <span>أثر المخزون</span>
+        <strong>{{ isCredit ? 'إعادة للرصيد' : 'خصم من الرصيد' }}</strong>
+        <small>تحديث لحظي للمستودع</small>
+      </article>
+    </div>
+
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث برقم الإشعار أو الفاتورة الأصلية أو الجهة..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>رقم الإشعار</th>
+            <th>الفاتورة الأصلية</th>
+            <th>{{ isCredit ? 'العميل' : 'المورد' }}</th>
+            <th>السبب</th>
+            <th>التاريخ</th>
+            <th>الإجمالي</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (n of pagedNotes(); track n.id) {
+            <tr>
+              <td data-label="رقم الإشعار" class="gold"><bdi>{{ n.number }}</bdi></td>
+              <td data-label="الفاتورة الأصلية"><bdi>{{ n.invoiceNumber }}</bdi></td>
+              <td data-label="الجهة">{{ partyName(n.partyId) }}<small>{{ n.center }}</small></td>
+              <td data-label="السبب">{{ n.reason }}</td>
+              <td data-label="التاريخ" class="numeric">{{ n.date }}</td>
+              <td data-label="الإجمالي">
+                <b>{{ n.total | mizanMoney }}</b><small>ضريبة {{ n.vat | mizanMoney }}</small>
+              </td>
+              <td data-label="الحالة"><span class="badge">{{ n.status }}</span></td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell">
+                  <button type="button" class="icon-action" title="معاينة" aria-label="معاينة" (click)="previewNote(n)">
+                    <svg lucideEye [size]="16" aria-hidden="true"></svg>
+                  </button>
+                  <button type="button" class="icon-action" title="طباعة" aria-label="طباعة" (click)="printNote(n)">
+                    <svg lucidePrinter [size]="16" aria-hidden="true"></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="hint">لا توجد إشعارات مسجلة</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visibleNotes().length" [page]="page()" (pageChange)="page.set($event)" label="إشعار" />
+    </section>
+
+    @if (modal() === 'return') {
+      <app-sheet [heading]="action" (closed)="close()">
+        <div class="stack">
+          <div class="field">
+            <span>{{ isCredit ? 'فاتورة المبيعات الأصلية' : 'فاتورة المشتريات الأصلية' }}</span>
+            <app-combobox
+              label="الفاتورة الأصلية"
+              [options]="sourceInvoiceOptions()"
+              [ngModel]="retForm.invoiceId"
+              (ngModelChange)="loadInvoiceItems($event)"
+            />
+          </div>
+          <label>سبب المرتجع<input [(ngModel)]="retForm.reason" placeholder="مثال: أصناف غير مطابقة / تالف" /></label>
+          <div class="pair"><h2>بنود المرتجع (عدّل الكمية للمرتجع الجزئي أو ضع 0)</h2></div>
+          @for (item of retForm.items; track $index) {
+            <div class="summary">
+              <div class="pair"><b>{{ item.name }}</b><small>سعر {{ item.price | mizanMoney }}</small></div>
+              <label>كمية المرتجع<input type="number" min="0" [(ngModel)]="item.qty" /></label>
+            </div>
+          }
+          <div class="summary">
+            <div class="pair"><span>الصافي</span><b>{{ calcAmounts(retForm.items).subtotal | mizanMoney }}</b></div>
+            <div class="pair"><span>ضريبة {{ vatRate() }}%</span><b>{{ calcAmounts(retForm.items).vat | mizanMoney }}</b></div>
+            <div class="pair gold"><b>إجمالي الإشعار</b><strong>{{ calcAmounts(retForm.items).total | mizanMoney }}</strong></div>
+          </div>
+          <button class="primary-full" (click)="saveReturn()">
+            إصدار وترحيل {{ isCredit ? 'الإشعار الدائن' : 'الإشعار المدين' }}
+          </button>
+        </div>
+      </app-sheet>
+    }
+
+    @if (modal() === 'note-preview' && selectedNote; as n) {
+      <app-sheet [paper]="true" [heading]="isCredit ? 'معاينة إشعار دائن' : 'معاينة إشعار مدين'" (closed)="close()">
+        <div class="stack">
+          <article class="print-sheet a4-invoice">
+            <header class="inv-header">
+              <div class="inv-brand">
+                <div class="inv-logo" [style.border]="'2px solid ' + company().color">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <path d="M12 3v17M7 20h10M4.5 7.5h15" />
+                  </svg>
+                </div>
+                <div class="inv-brand-copy">
+                  <h2>{{ company().name }}</h2>
+                  <p>{{ company().address }}</p>
+                  <p>س.ت: <bdi dir="ltr">{{ commercialReg() }}</bdi> · ضريبي: <bdi dir="ltr">{{ company().taxId }}</bdi></p>
+                </div>
+              </div>
+              <div class="inv-title-box">
+                <div class="inv-doc-type">{{ isCredit ? 'إشعار دائن' : 'إشعار مدين' }}</div>
+                <div class="inv-doc-sub">{{ isCredit ? 'CREDIT NOTE' : 'DEBIT NOTE' }}</div>
+                <div class="inv-meta-row"><span>رقم الإشعار</span><b><bdi dir="ltr">{{ n.number }}</bdi></b></div>
+                <div class="inv-meta-row"><span>مرجع الفاتورة</span><b><bdi dir="ltr">{{ n.invoiceNumber }}</bdi></b></div>
+                <div class="inv-meta-row"><span>التاريخ</span><b><bdi dir="ltr">{{ n.date }}</bdi></b></div>
+              </div>
+            </header>
+            <section class="inv-info-grid">
+              <div class="inv-card">
+                <h3>{{ isCredit ? 'بيانات العميل' : 'بيانات المورد' }}</h3>
+                <p><span>الاسم</span><b>{{ partyName(n.partyId) }}</b></p>
+                <p><span>الرقم الضريبي</span><b><bdi dir="ltr">{{ partyObj(n.partyId)?.taxId }}</bdi></b></p>
+              </div>
+              <div class="inv-card">
+                <h3>تفاصيل المرتجع</h3>
+                <p><span>السبب</span><b>{{ n.reason }}</b></p>
+                <p><span>مركز التكلفة</span><b>{{ n.center }}</b></p>
+              </div>
+            </section>
+            <table class="inv-table">
+              <thead>
+                <tr>
+                  <th class="idx-col">#</th><th>الصنف</th><th class="num-col">الكمية</th>
+                  <th class="num-col">السعر</th><th class="num-col">ضريبة {{ vatRate() }}%</th><th class="num-col">الإجمالي</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (it of n.items; track $index) {
+                  <tr>
+                    <td class="idx-col">{{ $index + 1 }}</td>
+                    <td>{{ it.name }}</td>
+                    <td class="num-col">{{ it.qty }}</td>
+                    <td class="num-col">{{ money(it.price) }}</td>
+                    <td class="num-col">{{ money(lineVat(it)) }}</td>
+                    <td class="num-col"><b>{{ money(lineTotal(it)) }}</b></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <section class="inv-bottom">
+              <div class="inv-meta-col">
+                <div class="inv-eta">
+                  <div class="inv-qr">
+                    <svg viewBox="0 0 21 21" shape-rendering="crispEdges">
+                      <rect width="21" height="21" fill="#ffffff" />
+                      @for (c of noteQr(n); track $index) {
+                        <rect [attr.x]="c.x" [attr.y]="c.y" width="1" height="1" fill="#0f172a" />
+                      }
+                    </svg>
+                  </div>
+                  <div class="inv-eta-info">
+                    <span class="inv-pill">معتمدة للفاتورة الإلكترونية</span>
+                    <strong>{{ isCredit ? 'إشعار دائن إلكتروني' : 'إشعار مدين إلكتروني' }}</strong>
+                    <small>UUID: <bdi dir="ltr">{{ noteUuid(n) }}</bdi></small>
+                  </div>
+                </div>
+                <div class="inv-words"><span>تفقيط المبلغ: </span><b>{{ words(n.total) }}</b></div>
+              </div>
+              <div class="inv-totals">
+                <div class="inv-total-row"><span>الصافي</span><b>{{ n.subtotal | mizanMoney }}</b></div>
+                <div class="inv-total-row"><span>ضريبة {{ vatRate() }}%</span><b>{{ n.vat | mizanMoney }}</b></div>
+                <div class="inv-total-row grand"><span>إجمالي الإشعار</span><b>{{ n.total | mizanMoney }}</b></div>
+              </div>
+            </section>
+            <footer class="inv-footer">
+              <div class="inv-sigs"><div>توقيع المستلم</div><div>توقيع المحاسب / ختم الشركة</div></div>
+              <div class="inv-tagline">صادرة عبر نظام ميزان السحابي للمحاسبة · Mizan Cloud Accounting</div>
+            </footer>
+          </article>
+          <div class="button-row no-print">
+            <button class="primary-btn" (click)="print(n.number)">
+              <svg lucidePrinter [size]="16"></svg> طباعة A4
+            </button>
+          </div>
+        </div>
+      </app-sheet>
+    }
+  }
+</div>

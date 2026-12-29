@@ -1,0 +1,264 @@
+<aside class="app-sidebar no-print" [class.collapsed]="collapsed()">
+  <div class="sidebar-top">
+    <div class="brand-row">
+      <a
+        class="brand"
+        routerLink="/dashboard"
+        [attr.title]="collapsed() ? 'ميزان · Mizan Cloud' : null"
+        (click)="navigated.emit()"
+      >
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v17" />
+            <path d="M7 20h10" />
+            <path d="M4.5 7.5h15" />
+            <path d="M5 7.5l-2.5 6a2.5 2.5 0 0 0 5 0l-2.5-6z" />
+            <path d="M19 7.5l-2.5 6a2.5 2.5 0 0 0 5 0l-2.5-6z" />
+          </svg>
+        </div>
+        @if (!collapsed()) {
+          <div class="brand-copy">
+            <strong>{{ i18n.t('ميزان', 'Mizan') }}</strong>
+            <span>Mizan Cloud</span>
+          </div>
+        }
+      </a>
+      <button
+        type="button"
+        class="rail-toggle"
+        (click)="toggleCollapse.emit()"
+        [title]="collapsed() ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'"
+        [attr.aria-label]="collapsed() ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'"
+        [attr.aria-expanded]="!collapsed()"
+      >
+        @if (collapsed()) {
+          <svg lucidePanelRightOpen [size]="16" strokeWidth="1.75" aria-hidden="true"></svg>
+        } @else {
+          <svg lucidePanelRightClose [size]="16" strokeWidth="1.75" aria-hidden="true"></svg>
+        }
+      </button>
+    </div>
+
+    <div class="tenant-switcher">
+      <app-dropdown
+        [label]="i18n.tr('currentCompany')"
+        [company]="true"
+        [collapsed]="collapsed()"
+        [options]="companies()"
+        [value]="selectedTenantId()"
+        (changed)="tenantChanged.emit($event)"
+      />
+    </div>
+  </div>
+
+  <nav class="side-nav" aria-label="التنقل الرئيسي">
+    @for (group of groups(); track groupKey(group); let gi = $index) {
+      <section
+        [class.divided]="gi === 1"
+        [class.nav-group]="!collapsed() && isCollapsible(group)"
+        [class.is-open]="!collapsed() && isCollapsible(group) && isOpen(group)"
+        [class.group-has-active]="!collapsed() && isCollapsible(group) && groupHasActive(group)"
+      >
+        @if (collapsed()) {
+          @if (gi > 0) {
+            <span class="rail-divider" aria-hidden="true"></span>
+          }
+        } @else if (isCollapsible(group)) {
+          <button
+            type="button"
+            class="group-toggle"
+            [class.open]="isOpen(group)"
+            [class.has-active]="groupHasActive(group)"
+            [attr.aria-expanded]="isOpen(group)"
+            (click)="toggleGroup(group)"
+          >
+            <span class="group-ic" aria-hidden="true">
+              @switch (groupIcon(group)) {
+                @case ('finance') {
+                  <svg lucideCalculator [size]="16" strokeWidth="1.8"></svg>
+                }
+                @case ('commerce') {
+                  <svg lucideStore [size]="16" strokeWidth="1.8"></svg>
+                }
+                @case ('operations') {
+                  <svg lucideWallet [size]="16" strokeWidth="1.8"></svg>
+                }
+                @default {
+                  <svg lucideSlidersHorizontal [size]="16" strokeWidth="1.8"></svg>
+                }
+              }
+            </span>
+            <span class="group-title">{{ group.title }}</span>
+            @if (!isOpen(group) && groupBadgeTotal(group) > 0) {
+              <em
+                class="nav-chip"
+                [class.rose]="groupBadgeTone(group) === 'rose'"
+                [class.amber]="groupBadgeTone(group) === 'amber'"
+                >{{ groupBadgeTotal(group) }}</em
+              >
+            }
+            <span class="group-chevron-wrap" aria-hidden="true">
+              <svg
+                lucideChevronDown
+                [size]="14"
+                strokeWidth="2"
+                class="group-chevron"
+              ></svg>
+            </span>
+          </button>
+        } @else if (gi > 0) {
+          <h3>{{ group.title }}</h3>
+        }
+        <div class="group-collapse" [class.open]="collapsed() || isOpen(group)">
+          <div class="group-items" [class.nested]="!collapsed() && isCollapsible(group)">
+            @for (item of group.items; track item.route) {
+              <a
+                [class.top-link]="!collapsed() && !isCollapsible(group)"
+                [routerLink]="item.route"
+                routerLinkActive="active"
+                [attr.title]="collapsed() ? item.label : null"
+                [attr.aria-label]="item.label"
+                (click)="navigated.emit()"
+              >
+                <span class="nav-ic" [class.top-ic]="!collapsed() && !isCollapsible(group)" aria-hidden="true">
+              @switch (item.icon) {
+                @case ('dashboard') {
+                  <svg lucideLayoutDashboard [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('accounts') {
+                  <svg lucideFolderTree [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('centers') {
+                  <svg lucideTarget [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('journal') {
+                  <svg lucideBookOpenText [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('budgets') {
+                  <svg lucidePieChart [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('recurring') {
+                  <svg lucideRepeat [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('closing') {
+                  <svg lucideLock [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('sales') {
+                  <svg lucideReceiptText [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('quotes') {
+                  <svg lucideFileCheck2 [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('creditNotes') {
+                  <svg lucideFileMinus2 [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('customers') {
+                  <svg lucideUsers [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('purchases') {
+                  <svg lucideShoppingBag [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('orders') {
+                  <svg lucideClipboardList [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('debitNotes') {
+                  <svg lucideFilePlus2 [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('vendors') {
+                  <svg lucideTruck [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('treasury') {
+                  <svg lucideLandmark [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('expenses') {
+                  <svg lucideReceipt [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('custody') {
+                  <svg lucideHandCoins [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('reconciliation') {
+                  <svg lucideScale [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('payroll') {
+                  <svg lucideBanknote [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('inventory') {
+                  <svg lucidePackage [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('assets') {
+                  <svg lucideHardDrive [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('reports') {
+                  <svg lucideBarChart3 [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('eta') {
+                  <svg lucideQrCode [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('ai') {
+                  <svg lucideSparkles [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('pos') {
+                  <svg lucideMonitor [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('users') {
+                  <svg lucideShieldCheck [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('audit') {
+                  <svg lucideHistory [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('settings') {
+                  <svg lucideSettings [size]="17" strokeWidth="1.75"></svg>
+                }
+                @case ('currencies') {
+                  <svg lucideGlobe [size]="17" strokeWidth="1.75"></svg>
+                }
+              }
+            </span>
+            @if (!collapsed()) {
+              <span class="nav-label">{{ item.label }}</span>
+              @if (item.badge && item.badge > 0) {
+                <em
+                  class="nav-chip"
+                  [class.rose]="item.badgeTone === 'rose'"
+                  [class.amber]="item.badgeTone === 'amber'"
+                  [attr.title]="item.badgeTitle"
+                  >{{ item.badge }}</em
+                >
+              }
+            } @else if (item.badge && item.badge > 0) {
+              <i
+                class="nav-dot"
+                [class.rose]="item.badgeTone === 'rose'"
+                [class.amber]="item.badgeTone === 'amber'"
+                aria-hidden="true"
+              ></i>
+            }
+          </a>
+            }
+          </div>
+        </div>
+      </section>
+    }
+  </nav>
+
+  <div class="sidebar-foot">
+    <a
+      class="super-card"
+      routerLink="/super-admin"
+      routerLinkActive="active"
+      [attr.title]="collapsed() ? 'لوحة إدارة ميزان · إدارة الشركات والباقات' : null"
+      [attr.aria-label]="'لوحة إدارة ميزان'"
+      (click)="navigated.emit()"
+    >
+      <span class="super-ic" aria-hidden="true">
+        <svg lucideCrown [size]="17" strokeWidth="1.75"></svg>
+      </span>
+      @if (!collapsed()) {
+        <span class="super-copy">
+          <strong>{{ i18n.pageTitle('لوحة إدارة ميزان') }}</strong>
+          <small>{{ i18n.pageTitle('إدارة الشركات والباقات') }}</small>
+        </span>
+      }
+    </a>
+  </div>
+</aside>

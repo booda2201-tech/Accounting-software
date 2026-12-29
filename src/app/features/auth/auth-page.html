@@ -1,0 +1,129 @@
+<div class="auth-page">
+  <section class="auth-brand">
+    <div class="auth-mark">م</div>
+    <div>
+      <strong>ميزان</strong>
+      <span>Mizan Cloud Accounting</span>
+    </div>
+    <h1>وضوح مالي.<br />قرارات أسرع.</h1>
+    <p>منصة محاسبية سحابية متعددة الدول (مصر · السعودية · الكويت)، مصممة لإدارة كل حركة بوضوح وامتثال.</p>
+    <div class="trust">
+      <span><b>5</b> شركات تجريبية (EG / SA / KW)</span>
+      <span><b>100%</b> سجل قابل للتدقيق</span>
+    </div>
+  </section>
+
+  <main class="auth-form">
+    @if (mode() === 'login') {
+      <div class="login-card">
+        <div class="auth-head">
+          <span>مرحباً بعودتك</span>
+          <h2>تسجيل الدخول إلى ميزان</h2>
+        </div>
+        <label>البريد الإلكتروني أو رقم الهاتف<input value="ahmed@mizan.eg" /></label>
+        <label>كلمة المرور<div class="password"><input type="password" value="Mizan123!" /></div></label>
+        <a routerLink="/dashboard" class="login-btn">تسجيل الدخول</a>
+        <div class="divider"><span>تجربة دخول سريعة</span></div>
+        <div class="demo-roles">
+          <button type="button" (click)="fill('مدير مالي')"><i>م</i><span><b>مدير مالي</b><small>صلاحيات كاملة</small></span></button>
+          <button type="button" (click)="fill('محاسب')"><i>ح</i><span><b>محاسب عام</b><small>قيود وفواتير</small></span></button>
+          <button type="button" (click)="fill('Super Admin')"><i>⌘</i><span><b>Super Admin</b><small>إدارة المنصة</small></span></button>
+        </div>
+        <a class="create-link" routerLink="/auth/register-company">إنشاء شركة جديدة</a>
+      </div>
+    } @else {
+      <div class="onboarding">
+        <div class="steps">
+          <span [class.active]="step() >= 1">1</span><i></i>
+          <span [class.active]="step() >= 2">2</span><i></i>
+          <span [class.active]="step() >= 3">3</span>
+        </div>
+        <div class="auth-head">
+          <span>معالج إعداد الشركة · {{ activePack().countryCode }}</span>
+          <h2>
+            {{
+              step() === 1
+                ? 'الدولة والهوية الضريبية'
+                : step() === 2
+                  ? 'السنة المالية والعملة التلقائية'
+                  : 'قالب شجرة الحسابات'
+            }}
+          </h2>
+        </div>
+
+        @if (step() === 1) {
+          <div style="display: grid; gap: 12px; margin-bottom: 14px">
+            <span style="font-size: 12px; color: var(--text-muted)">حزمة الدولة والامتثال (Country Pack)</span>
+            <div class="templates">
+              @for (p of countryPacks; track p.countryCode) {
+                <button
+                  type="button"
+                  [class.selected]="selectedCountry() === p.countryCode"
+                  (click)="selectCountry(p.countryCode)"
+                >
+                  <b>{{ p.countryCode }} · {{ p.countryNameAr }}</b>
+                  <span>{{ p.currencyCode }} ({{ p.currencyDecimals }} منازل) · ضريبة {{ p.defaultVatRate }}%</span>
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="register-grid">
+            <label>اسم الشركة<input [(ngModel)]="companyName" /></label>
+            <label>{{ activePack().taxIdLabelAr }}<input [(ngModel)]="taxId" /></label>
+            <label>السجل التجاري<input [(ngModel)]="crNumber" /></label>
+            <div class="field">
+              <span>القطاع</span>
+              <app-combobox label="القطاع" [options]="sectors" [(ngModel)]="sector" />
+            </div>
+          </div>
+        }
+
+        @if (step() === 2) {
+          <div class="register-grid">
+            <label>بداية السنة المالية<input type="date" [(ngModel)]="fiscalStart" /></label>
+            <label>نهاية السنة المالية<input type="date" [(ngModel)]="fiscalEnd" /></label>
+            <label>
+              العملة الأساسية (مضبوطة تلقائياً)
+              <input [value]="activePack().currencyNameAr + ' (' + activePack().currencyCode + ' · ' + activePack().currencyDecimals + ' منازل)'" readonly />
+            </label>
+            <div class="field">
+              <span>دورة الإقرار الضريبي</span>
+              <app-combobox label="دورة الإقرار" [options]="cycles" [(ngModel)]="cycle" />
+            </div>
+          </div>
+          <div style="margin-top: 12px; font-size: 12px; color: var(--text-muted)">
+            الفوترة الإلكترونية: <b>{{ activePack().eInvoicingProvider }}</b> ·
+            محرك الرواتب: <b>{{ activePack().payrollPack }}</b> ·
+            نسبة الضريبة: <b>{{ activePack().defaultVatRate }}%</b>
+          </div>
+        }
+
+        @if (step() === 3) {
+          <div class="templates">
+            <button type="button" [class.selected]="sector === 'trading'" (click)="sector = 'trading'">
+              <b>تجاري</b><span>مخزون ومبيعات ومشتريات</span>
+            </button>
+            <button type="button" [class.selected]="sector === 'services'" (click)="sector = 'services'">
+              <b>خدمي وهندسي</b><span>مشروعات وتكاليف مباشرة</span>
+            </button>
+            <button type="button" [class.selected]="sector === 'medical'" (click)="sector = 'medical'">
+              <b>طبي وتوريدات</b><span>مراكز تكلفة ومستلزمات</span>
+            </button>
+          </div>
+        }
+
+        <div class="wizard-actions">
+          <a routerLink="/auth/login">إلغاء</a>
+          <button type="button" (click)="step() === 3 ? createCompany() : next()">
+            {{ step() === 3 ? 'إنشاء الشركة وتفعيل الحزمة' : 'التالي' }}
+          </button>
+        </div>
+
+        @if (toast()) {
+          <div class="wizard-toast">✓ {{ toast() }}</div>
+        }
+      </div>
+    }
+  </main>
+</div>

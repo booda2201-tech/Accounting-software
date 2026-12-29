@@ -1,0 +1,397 @@
+{
+  "info": {
+    "name": "Mizan Cloud Accounting API v2",
+    "description": "Complete multi-tenant Egyptian & IFRS accounting API collection covering Expenses, Custody, Payroll, Purchase Orders, Credit/Debit Notes, Bank Reconciliation, Multi-Currency/FX, Budgets, Recurring Schedules, and Year-End Closing.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://api.mizan.local/api/v1" },
+    { "key": "tenantId", "value": "rwad" },
+    { "key": "token", "value": "DEMO_JWT_TOKEN" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "1. Operating Expenses & Custody",
+      "item": [
+        {
+          "name": "Record Operating Expense",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/expenses",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"accountId\": \"utilities\",\n  \"center\": \"فرع القاهرة الرئيسية\",\n  \"amount\": 4500,\n  \"vatIncluded\": true,\n  \"paymentSource\": \"bank\",\n  \"receiptRef\": \"RCP-901\",\n  \"notes\": \"فاتورة كهرباء وإنترنت\",\n  \"approveNow\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Settle Employee Custody",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/treasury/custody/settle",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"custodyId\": \"CUST-RW-1\",\n  \"accountId\": \"general\",\n  \"center\": \"فرع القاهرة الرئيسية\",\n  \"amount\": 1200,\n  \"vatIncluded\": false,\n  \"receiptRef\": \"RCP-902\",\n  \"notes\": \"مستلزمات ضيافة ومكتبية\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Payroll & Advances",
+      "item": [
+        {
+          "name": "Issue Employee Advance",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/payroll/advances",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"employeeId\": \"EMP-RW-2\",\n  \"amount\": 3000,\n  \"monthlyDeduction\": 1000,\n  \"source\": \"bank\",\n  \"notes\": \"سُلفة شخصية\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Post Monthly Payroll Run",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/payroll/runs",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"month\": \"2026-12\",\n  \"monthLabel\": \"ديسمبر 2026\",\n  \"paymentAccount\": \"bank\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Purchase Orders & Returns",
+      "item": [
+        {
+          "name": "Convert PO to Purchase Bill",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/purchases/orders/PO-RW-512/convert"
+          }
+        },
+        {
+          "name": "Issue Sales Credit Note",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/sales/credit-notes",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"invoiceId\": \"INV-RW-1840\",\n  \"reason\": \"مرتجع أصناف غير مطابقة\",\n  \"items\": [{ \"name\": \"كرتونة زيت ذرة ١ لتر\", \"qty\": 2, \"price\": 1221 }]\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Bank Reconciliation",
+      "item": [
+        {
+          "name": "Record Bank Fee",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/treasury/reconciliation/adjustment",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"bankAccountId\": \"bank\",\n  \"kind\": \"fee\",\n  \"amount\": 250,\n  \"description\": \"رسوم كشف الحساب الشهري\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Multi-Currency, Budgets, Recurring & Year-End",
+      "item": [
+        {
+          "name": "Post FX Revaluation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/settings/currencies/revalue",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"code\": \"USD\",\n  \"foreignBalance\": 10000,\n  \"oldRate\": 48.35,\n  \"newRate\": 49.50,\n  \"targetAccountId\": \"bank\",\n  \"kind\": \"unrealized\",\n  \"notes\": \"تقييم نهاية السنة\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Save Budget Line",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/accounting/budgets",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"accountId\": \"general\",\n  \"center\": \"الكل\",\n  \"period\": \"سنوي\",\n  \"budgetAmount\": 250000,\n  \"notes\": \"موازنة مصروفات التشغيل\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Run Recurring Schedule Now",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/accounting/recurring/REC-SCH-RW-1/run"
+          }
+        },
+        {
+          "name": "Execute Year-End Closing 2026",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/accounting/year-end-closing",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"year\": 2026 }"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. ETA E-Invoicing, Cheques, Inventory Ops & POS",
+      "item": [
+        {
+          "name": "Submit Document to ETA",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/tax/eta/ETA-INV-RW-1843/submit",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"taxId\": \"421-608-253\" }"
+            }
+          }
+        },
+        {
+          "name": "Endorse Cheque to Vendor",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/treasury/cheques/endorse",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"id\": \"CH-RW-8041\", \"vendorId\": \"RW7\" }"
+            }
+          }
+        },
+        {
+          "name": "Warehouse Stock Transfer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/transfers",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"sku\": \"RW-101\", \"toWarehouse\": \"العامرية\", \"qty\": 5, \"notes\": \"تعزيز فرع الإسكندرية\" }"
+            }
+          }
+        },
+        {
+          "name": "POS Instant Checkout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/pos/checkout",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"items\": [{ \"name\": \"كرتونة زيت ذرة ١ لتر\", \"qty\": 2, \"price\": 1221 }], \"discount\": 0, \"paymentMethod\": \"كاش\" }"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. GCC Localization (ZATCA Phase 2, Kuwait & EOSB)",
+      "item": [
+        {
+          "name": "Submit Invoice to ZATCA Phase 2 (Clearance)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "najd" }],
+            "url": "{{baseUrl}}/tax/zatca/ZATCA-INV-NJ-1843/submit",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"taxId\": \"310123456700003\" }"
+            }
+          }
+        },
+        {
+          "name": "Export ZATCA UBL 2.1 XML",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Tenant-Id", "value": "najd" }],
+            "url": "{{baseUrl}}/tax/zatca/ZATCA-INV-NJ-1840/xml"
+          }
+        },
+        {
+          "name": "Toggle Kuwait GCC VAT Readiness",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "salmiya" }],
+            "url": "{{baseUrl}}/tax/gcc-vat-readiness"
+          }
+        },
+        {
+          "name": "Post Monthly GCC EOSB Accrual (SA/KW)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "salmiya" }],
+            "url": "{{baseUrl}}/payroll/eosb-accrual",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"month\": \"2026-12\", \"monthLabel\": \"ديسمبر 2026\" }"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Enterprise Inventory & Multi-Warehouse ERP",
+      "item": [
+        {
+          "name": "Save Product (Multi-UOM / Bundle / Tracking)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/products",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"name\": \"عبوة زيت زيتون 1 لتر\", \"baseUom\": \"عبوة\", \"secondaryUom\": \"كرتونة\", \"uomFactor\": 12, \"trackingMode\": \"batch\", \"price\": 100, \"salePrice\": 135, \"minimum\": 20, \"initialQty\": 60 }"
+            }
+          }
+        },
+        {
+          "name": "Add Warehouse",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/warehouses",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"name\": \"مستودع الدمام\", \"type\": \"branch\", \"center\": \"الفرع الرئيسي\", \"keeper\": \"سالم العتيبي\" }"
+            }
+          }
+        },
+        {
+          "name": "Receive GRN (Goods Receipt Note)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/grn",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"sku\": \"RW-101\", \"warehouseId\": \"wh-main\", \"qty\": 20, \"unitCost\": 930, \"batchNo\": \"B26-NEW-01\", \"expiryDate\": \"2027-12-31\", \"creditAccountId\": \"ap\" }"
+            }
+          }
+        },
+        {
+          "name": "Issue Stock Voucher (FEFO)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/issue",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"sku\": \"RW-101\", \"warehouseId\": \"wh-main\", \"qty\": 5, \"center\": \"فرع القاهرة الرئيسية\", \"notes\": \"صرف تشغيلي\" }"
+            }
+          }
+        },
+        {
+          "name": "Transfer Stock (In-Transit)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/transfers",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"sku\": \"RW-101\", \"fromWarehouseId\": \"wh-main\", \"toWarehouseId\": \"wh-branch\", \"qty\": 10, \"inTransit\": true, \"notes\": \"تعزيز رصيد الفرع\" }"
+            }
+          }
+        },
+        {
+          "name": "Confirm Transfer Receipt",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/transfers/TRF-RW-2/receive"
+          }
+        },
+        {
+          "name": "Record Damage / Scrap Write-Off (Dr. 5209 / Cr. 1301)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/scrap",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"sku\": \"RW-101\", \"warehouseId\": \"wh-main\", \"qty\": 2, \"action\": \"move_to_scrap\", \"reason\": \"تلف عبوة أثناء النقل\" }"
+            }
+          }
+        },
+        {
+          "name": "Post Warehouse Stocktake Variance",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/stocktake",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{ \"warehouseId\": \"wh-main\", \"adjustments\": [{ \"sku\": \"RW-101\", \"actualQty\": 250 }] }"
+            }
+          }
+        },
+        {
+          "name": "Auto-Create Reorder Draft PO",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Tenant-Id", "value": "{{tenantId}}" }],
+            "url": "{{baseUrl}}/inventory/reorder-po",
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

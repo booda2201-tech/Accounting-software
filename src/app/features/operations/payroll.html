@@ -1,0 +1,404 @@
+<div class="workspace">
+  <div class="page-heading no-print">
+    <div>
+      <span class="eyebrow">{{ company().name }} · {{ pack().countryCode }}</span>
+      <h1>{{ title }}</h1>
+      <p>
+        @if (isSA()) {
+          نظام التأمينات الاجتماعية (GOSI) · ضريبة دخل شخصية 0% · مخصص مكافأة نهاية الخدمة (EOSB)
+        } @else if (isKW()) {
+          التأمينات الكويتية (PIFSS) · ضريبة دخل شخصية 0% · مكافأة نهاية الخدمة حسب قانون العمل الكويتي
+        } @else {
+          {{ subtitle }}
+        }
+      </p>
+    </div>
+    <div class="actions">
+      <button class="secondary-btn" (click)="csv()">
+        <svg lucideDownload [size]="15"></svg> {{ wpsButtonLabel() }}
+      </button>
+      @if (isGCC()) {
+        <button
+          class="secondary-btn"
+          [disabled]="eosbPosted()"
+          (click)="postEosb()"
+          [title]="eosbPosted() ? 'تم ترحيل مخصص نهاية الخدمة لهذا الشهر' : 'ترحيل قيد Dr. 5208 / Cr. 2206'"
+        >
+          {{ eosbPosted() ? '✓ مخصص نهاية الخدمة مُرحّل' : 'ترحيل مخصص نهاية الخدمة الشهري' }}
+        </button>
+      }
+      <button class="secondary-btn" (click)="openAdvance()">+ صرف سُلفة</button>
+      <button class="primary-btn" (click)="openAddEmployee()">
+        <svg lucidePlus [size]="16" strokeWidth="2"></svg> إضافة موظف
+      </button>
+    </div>
+  </div>
+
+  <div class="stats no-print">
+    <article>
+      <span>الموظفون النشطون</span>
+      <strong>{{ activeEmployees().length }}</strong>
+      <small>على قوة العمل</small>
+    </article>
+    <article>
+      <span>إجمالي الرواتب الشهرية</span>
+      <strong>{{ totalGrossMonthly() | mizanMoney }}</strong>
+      <small>الأساسي + البدلات</small>
+    </article>
+    <article>
+      <span>صافي المسير الشهري</span>
+      <strong class="green">{{ runTotals().net | mizanMoney }}</strong>
+      <small>{{ selectedMonthLabel() }}</small>
+    </article>
+    @if (isGCC()) {
+      <article>
+        <span>مخصص نهاية الخدمة الشهري (EOSB)</span>
+        <strong class="gold">{{ runTotals().eosb | mizanMoney }}</strong>
+        <small>{{ eosbPosted() ? 'مُرحّل لحساب 2206' : 'جاهز للترحيل (Dr. 5208 / Cr. 2206)' }}</small>
+      </article>
+    } @else {
+      <article>
+        <span>السُلف القائمة</span>
+        <strong class="gold">{{ totalAdvances() | mizanMoney }}</strong>
+        <small>حساب سلف العاملين (1106)</small>
+      </article>
+    }
+  </div>
+
+  <div class="tabs no-print">
+    <button [class.active]="tab() === 'directory'" (click)="tab.set('directory')">
+      دليل الموظفين والسُلف
+    </button>
+    <button [class.active]="tab() === 'run'" (click)="tab.set('run')">مسير الرواتب</button>
+  </div>
+
+  @if (tab() === 'directory') {
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث باسم الموظف أو الكود أو المسمى..."
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+        />
+        <app-combobox
+          compact
+          label="مركز التكلفة"
+          [options]="all(book().centers)"
+          [ngModel]="filter()"
+          (ngModelChange)="filter.set($event)"
+        />
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>الكود</th>
+            <th>الموظف</th>
+            <th>الأساسي + البدلات</th>
+            <th>{{ isGCC() ? insuranceLabel() : 'تأمينات + ضريبة' }}</th>
+            @if (isGCC()) {
+              <th>مخصص EOSB الشهري</th>
+            }
+            <th>السُلفة القائمة</th>
+            <th>صافي متوقع</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of visibleEmployees(); track e.id) {
+            <tr>
+              <td data-label="الكود" class="gold"><bdi>{{ e.code }}</bdi></td>
+              <td data-label="الموظف">
+                {{ e.name }}
+                @if (isGCC() && natLabel(e.nationality)) {
+                  <span class="badge info" style="margin-inline-start: 6px; font-size: 10px; padding: 2px 7px">{{ natLabel(e.nationality) }}</span>
+                }
+                <small>{{ e.title }} · {{ e.center }} @if (isGCC() && e.serviceYears) { · {{ e.serviceYears }} سنوات خدمة }</small>
+              </td>
+              <td data-label="الأساسي + البدلات">
+                <b>{{ (e.basicSalary + e.allowances) | mizanMoney }}</b>
+                <small>أساسي {{ e.basicSalary | mizanMoney:false }} · بدلات {{ e.allowances | mizanMoney:false }}</small>
+              </td>
+              <td data-label="الاستقطاعات">
+                @if (isGCC()) {
+                  {{ e.socialInsurance | mizanMoney }}
+                  <small>ضريبة دخل: 0%</small>
+                } @else {
+                  {{ (e.socialInsurance + e.incomeTax) | mizanMoney }}
+                  <small>تأمين {{ e.socialInsurance | mizanMoney:false }} · كسب {{ e.incomeTax | mizanMoney:false }}</small>
+                }
+              </td>
+              @if (isGCC()) {
+                <td data-label="مخصص EOSB" class="gold">
+                  <b>{{ (e.eosbAccrual ?? 0) | mizanMoney }}</b>
+                </td>
+              }
+              <td data-label="السُلفة القائمة">
+                @if (e.activeAdvance > 0) {
+                  <span class="badge amber">{{ e.activeAdvance | mizanMoney }}</span>
+                  <small>قسط {{ e.monthlyDeduction | mizanMoney:false }} / شهر</small>
+                } @else {
+                  <span class="muted">{{ 0 | mizanMoney }}</span>
+                }
+              </td>
+              <td data-label="صافي متوقع" class="green"><b>{{ netPreview(e) | mizanMoney }}</b></td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell stock-actions">
+                  <button type="button" class="pill-add" (click)="openAdvance(e)">+ سُلفة</button>
+                  <button type="button" class="btn-statement" (click)="openEmpPayslip(e)">
+                    <svg lucideFileText [size]="14"></svg> مفردات مرتب
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  } @else {
+    <section class="panel">
+      <div class="section-title no-print" style="align-items: center; gap: 14px">
+        <div class="pair" style="flex-shrink: 0; gap: 10px; justify-content: flex-start">
+          <h2>مسير رواتب {{ selectedMonthLabel() }}</h2>
+          @if (currentRun(); as run) {
+            <span class="badge">مُرحّل · {{ run.journalNumber || run.id }}</span>
+          } @else {
+            <span class="badge amber">مسودة جاهزة للاعتماد</span>
+          }
+        </div>
+        <div class="button-row" style="justify-content: flex-end; gap: 10px; flex: 1 1 auto">
+          <app-combobox
+            compact
+            label="الشهر"
+            [options]="monthOptions"
+            [ngModel]="selectedMonth()"
+            (ngModelChange)="selectedMonth.set($event)"
+          />
+          @if (!currentRun()) {
+            <app-combobox
+              compact
+              label="حساب الصرف"
+              [options]="accountOptions()"
+              [(ngModel)]="paymentAccount"
+            />
+            <button type="button" class="primary-btn" (click)="postRun()">
+              <svg lucideCheckCircle2 [size]="16"></svg> اعتماد وترحيل مسير الرواتب
+            </button>
+          }
+        </div>
+      </div>
+
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>الموظف</th>
+            <th>الأساسي</th>
+            <th>البدلات</th>
+            <th>{{ insuranceLabel() }}</th>
+            @if (isGCC()) {
+              <th>مخصص EOSB</th>
+            } @else {
+              <th>كسب العمل</th>
+            }
+            <th>قسط السُلفة</th>
+            <th>صافي المرتب</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (l of previewLines(); track l.employeeId) {
+            <tr>
+              <td data-label="الموظف">
+                {{ l.name }}<small>{{ l.title }} · {{ l.center }}</small>
+              </td>
+              <td data-label="الأساسي">{{ l.basicSalary | mizanMoney:false }}</td>
+              <td data-label="البدلات">{{ l.allowances | mizanMoney:false }}</td>
+              <td data-label="التأمينات">{{ l.socialInsurance | mizanMoney:false }}</td>
+              @if (isGCC()) {
+                <td data-label="مخصص EOSB" class="gold">{{ (l.eosbAccrual ?? 0) | mizanMoney:false }}</td>
+              } @else {
+                <td data-label="كسب العمل">{{ l.incomeTax | mizanMoney:false }}</td>
+              }
+              <td data-label="قسط السُلفة">
+                @if (l.advanceDeduction > 0) {
+                  <span class="red">{{ l.advanceDeduction | mizanMoney:false }}</span>
+                } @else {
+                  <span class="muted">{{ 0 | mizanMoney:false }}</span>
+                }
+              </td>
+              <td data-label="صافي المرتب" class="green"><b>{{ l.netSalary | mizanMoney }}</b></td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell">
+                  <button type="button" class="btn-statement" (click)="openPayslip(l)">
+                    <svg lucideFileText [size]="14"></svg> مفردات مرتب
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+          <tr class="totals">
+            <td data-label="الإجمالي">الإجمالي ({{ previewLines().length }} موظفين)</td>
+            <td data-label="الأساسي">—</td>
+            <td data-label="الإجمالي الشامل"><b>{{ runTotals().gross | mizanMoney }}</b></td>
+            <td data-label="التأمينات"><b>{{ runTotals().insurance | mizanMoney }}</b></td>
+            @if (isGCC()) {
+              <td data-label="مخصص EOSB" class="gold"><b>{{ runTotals().eosb | mizanMoney }}</b></td>
+            } @else {
+              <td data-label="كسب العمل"><b>{{ runTotals().tax | mizanMoney }}</b></td>
+            }
+            <td data-label="السُلف"><b>{{ runTotals().advances | mizanMoney }}</b></td>
+            <td data-label="الصافي" class="green"><b>{{ runTotals().net | mizanMoney }}</b></td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  }
+
+  @if (modal() === 'employee') {
+    <app-sheet heading="إضافة موظف جديد" (closed)="close()">
+      <div class="stack">
+        <div class="columns">
+          <label>اسم الموظف<input [(ngModel)]="empForm.name" placeholder="الاسم الكامل" /></label>
+          <label>المسمى الوظيفي<input [(ngModel)]="empForm.title" placeholder="مثال: محاسب عملاء" /></label>
+        </div>
+        <div class="field">
+          <span>مركز التكلفة</span>
+          <app-combobox label="مركز التكلفة" [options]="opts(book().centers)" [(ngModel)]="empForm.center" />
+        </div>
+        @if (isGCC()) {
+          <div class="columns">
+            <div class="field">
+              <span>الجنسية</span>
+              <app-combobox label="الجنسية" [options]="nationalityOptions()" [(ngModel)]="empForm.nationality" />
+            </div>
+            <label>سنوات الخدمة<input type="number" min="0.5" step="0.5" [(ngModel)]="empForm.serviceYears" /></label>
+          </div>
+        }
+        <div class="columns">
+          <label>الراتب الأساسي ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="empForm.basicSalary" /></label>
+          <label>البدلات ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="empForm.allowances" /></label>
+        </div>
+        @if (isEG()) {
+          <div class="columns">
+            <label>التأمينات الاجتماعية ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="empForm.socialInsurance" /></label>
+            <label>ضريبة كسب العمل ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="empForm.incomeTax" /></label>
+          </div>
+        } @else {
+          <div class="summary stack">
+            <div class="pair"><span>{{ insuranceLabel() }}</span><b>{{ formStats().socialInsurance | mizanMoney }}</b></div>
+            <div class="pair"><span>ضريبة الدخل الشخصية</span><b class="green">0% (معفى)</b></div>
+            <div class="pair"><span>مخصص نهاية الخدمة الشهري (EOSB)</span><b class="gold">{{ formStats().eosbAccrual | mizanMoney }}</b></div>
+          </div>
+        }
+        <div class="summary">
+          <div class="pair gold">
+            <span>صافي المرتب المتوقع</span>
+            <strong>{{ (empForm.basicSalary + empForm.allowances - formStats().socialInsurance - formStats().incomeTax) | mizanMoney }}</strong>
+          </div>
+        </div>
+        <button class="primary-full" (click)="saveEmployee()">حفظ الموظف</button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'advance') {
+    <app-sheet [centered]="true" heading="صرف سُلفة موظف" (closed)="close()">
+      <div class="stack">
+        <div class="field">
+          <span>الموظف</span>
+          <app-combobox
+            label="الموظف"
+            [options]="employeeOptions()"
+            [(ngModel)]="advForm.employeeId"
+          />
+        </div>
+        <div class="columns">
+          <label>قيمة السُلفة ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="advForm.amount" /></label>
+          <label>القسط الشهري ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="advForm.monthlyDeduction" /></label>
+        </div>
+        <div class="field">
+          <span>حساب الصرف</span>
+          <app-combobox label="حساب الصرف" [options]="accountOptions()" [(ngModel)]="advForm.source" />
+        </div>
+        <label>ملاحظات<input [(ngModel)]="advForm.notes" placeholder="سبب السُلفة" /></label>
+        <small>القيد التلقائي: مدين سلف العاملين (1106) / دائن {{ advForm.source === 'cash' ? 'الصندوق الرئيسي' : primaryBankName() }}</small>
+        <button class="primary-full" (click)="saveAdvance()">صرف وترحيل القيد</button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'payslip' && payslip; as p) {
+    <app-sheet [paper]="true" heading="مفردات مرتب" (closed)="close()">
+      <div class="stack">
+        <article class="print-sheet a4-invoice">
+          <header class="inv-header">
+            <div class="inv-brand">
+              <div class="inv-logo" [style.border]="'2px solid ' + company().color">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9">
+                  <path d="M12 3v17M7 20h10M4.5 7.5h15" />
+                </svg>
+              </div>
+              <div class="inv-brand-copy">
+                <h2>{{ company().name }}</h2>
+                <p>{{ company().address }}</p>
+              </div>
+            </div>
+            <div class="inv-title-box">
+              <div class="inv-doc-type">مفردات مرتب</div>
+              <div class="inv-doc-sub">PAYSLIP</div>
+              <div class="inv-meta-row"><span>الشهر</span><b>{{ payslipMonth }}</b></div>
+              <div class="inv-meta-row"><span>الكود</span><b><bdi>{{ p.code }}</bdi></b></div>
+            </div>
+          </header>
+          <section class="inv-info-grid">
+            <div class="inv-card">
+              <h3>بيانات الموظف</h3>
+              <p><span>الاسم</span><b>{{ p.name }}</b></p>
+              <p><span>المسمى الوظيفي</span><b>{{ p.title }}</b></p>
+            </div>
+            <div class="inv-card">
+              <h3>المركز الإداري</h3>
+              <p><span>مركز التكلفة</span><b>{{ p.center }}</b></p>
+              <p><span>العملة</span><b>{{ currencyLabel() }}</b></p>
+            </div>
+          </section>
+          <table class="inv-table">
+            <thead>
+              <tr><th>الاستحقاقات</th><th class="num-col">القيمة</th><th>الاستقطاعات</th><th class="num-col">القيمة</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>الراتب الأساسي</td><td class="num-col">{{ p.basicSalary | mizanMoney:false }}</td>
+                <td>{{ insuranceLabel() }}</td><td class="num-col">{{ p.socialInsurance | mizanMoney:false }}</td>
+              </tr>
+              <tr>
+                <td>البدلات والمكافآت</td><td class="num-col">{{ p.allowances | mizanMoney:false }}</td>
+                <td>{{ isGCC() ? 'ضريبة الدخل (معفى 0%)' : 'ضريبة كسب العمل' }}</td><td class="num-col">{{ p.incomeTax | mizanMoney:false }}</td>
+              </tr>
+              <tr>
+                <td><b>إجمالي المستحق</b></td><td class="num-col"><b>{{ p.gross | mizanMoney:false }}</b></td>
+                <td>قسط السُلفة</td><td class="num-col">{{ p.advanceDeduction | mizanMoney:false }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="inv-bottom">
+            <div class="inv-words"><span>صافي المستحق بالحروف: </span><b>{{ words(p.netSalary) }}</b></div>
+            <div class="inv-totals">
+              <div class="inv-total-row grand"><span>صافي المرتب</span><b>{{ p.netSalary | mizanMoney }}</b></div>
+            </div>
+          </div>
+          <footer class="inv-footer">
+            <div class="inv-sigs"><div>توقيع الموظف</div><div>إدارة الموارد البشرية والمالية</div></div>
+            <div class="inv-tagline">صادرة عبر نظام ميزان السحابي للمحاسبة · Mizan Cloud Accounting</div>
+          </footer>
+        </article>
+        <div class="button-row no-print">
+          <button class="primary-btn" (click)="print(p.code)">
+            <svg lucidePrinter [size]="16"></svg> طباعة مفردات المرتب (A4)
+          </button>
+        </div>
+      </div>
+    </app-sheet>
+  }
+</div>

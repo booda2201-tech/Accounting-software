@@ -1,0 +1,180 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    @if (closedRecord(); as cr) {
+      <span class="badge">تم إقفال {{ cr.year }} · {{ cr.closingEntryNumber }}</span>
+    }
+  </div>
+
+  @if (closedRecord(); as cr) {
+    <section class="panel stack">
+      <div class="pair">
+        <div class="button-row">
+          <svg lucideCheckCircle2 [size]="24" class="green"></svg>
+          <div>
+            <h2>تم إقفال السنة المالية {{ cr.year }} بنجاح</h2>
+            <small>أُقفلت بواسطة {{ cr.closedBy }} بتاريخ {{ cr.closedAt }}</small>
+          </div>
+        </div>
+        <span class="badge">مقفلة بالكامل (12/12 شهر)</span>
+      </div>
+      <div class="stats">
+        <article>
+          <span>صافي النتيجة المرحّل (3201)</span>
+          <strong class="green">{{ cr.netProfit | mizanMoney }}</strong>
+        </article>
+        <article>
+          <span>رقم قيد الإقفال (2026-12-31)</span>
+          <strong class="gold"><bdi>{{ cr.closingEntryNumber }}</bdi></strong>
+        </article>
+        <article>
+          <span>رقم قيد أول المدة (2027-01-01)</span>
+          <strong><bdi>{{ cr.openingEntryNumber }}</bdi></strong>
+        </article>
+      </div>
+    </section>
+  } @else {
+    <div class="tabs">
+      @for (label of ['1. قائمة الفحص المسبق', '2. صافي النتيجة', '3. معاينة القيود', '4. التأكيد والتنفيذ']; track label; let i = $index) {
+        <button [class.active]="step() === i + 1" (click)="step.set(i + 1)">{{ label }}</button>
+      }
+    </div>
+
+    @let p = preview();
+    @switch (step()) {
+      @case (1) {
+        <section class="panel stack">
+          <div class="section-title"><h2>قائمة التحقق قبل إقفال السنة المالية {{ year }}</h2></div>
+          <div class="summary stack">
+            <div class="pair">
+              <div class="button-row">
+                @if (p.unbalancedCount === 0 && p.trialBalanced) {
+                  <svg lucideCheckCircle2 [size]="18" class="green"></svg>
+                } @else {
+                  <svg lucideShieldAlert [size]="18" class="red"></svg>
+                }
+                <span>توازن ميزان المراجعة وعدم وجود قيود غير متزنة</span>
+              </div>
+              <span class="badge" [class.warn]="p.unbalancedCount > 0 || !p.trialBalanced">
+                {{ p.unbalancedCount === 0 && p.trialBalanced ? 'سليم ✓' : p.unbalancedCount + ' غير متزن' }}
+              </span>
+            </div>
+            <div class="pair">
+              <div class="button-row">
+                <svg lucideShieldAlert [size]="18" [class.gold]="p.draftCount > 0" [class.green]="p.draftCount === 0"></svg>
+                <span>فحص مسودات القيود غير المرحلة</span>
+              </div>
+              <span class="badge" [class.amber]="p.draftCount > 0">
+                {{ p.draftCount === 0 ? 'لا توجد مسودات' : p.draftCount + ' مسودة (تحذير)' }}
+              </span>
+            </div>
+            <div class="pair">
+              <div class="button-row">
+                <svg lucideLock [size]="18" class="gold"></svg>
+                <span>حالة إقفال الفترات الشهرية لسنة {{ year }}</span>
+              </div>
+              <span class="badge info">سيتم قفل {{ p.openMonths }} شهر تلقائياً</span>
+            </div>
+          </div>
+          <div class="button-row" style="justify-content: flex-end">
+            <button class="primary-btn" (click)="next()">متابعة إلى مراجعة صافي النتيجة ←</button>
+          </div>
+        </section>
+      }
+      @case (2) {
+        <section class="panel stack">
+          <h2>ملخص نتيجة الأعمال المرحّلة إلى الأرباح المحتجزة (3201)</h2>
+          <div class="stats">
+            <article>
+              <span>إجمالي الإيرادات</span>
+              <strong class="green">{{ p.revenue | mizanMoney }}</strong>
+              <small>حسابات الفئة (4xxx)</small>
+            </article>
+            <article>
+              <span>إجمالي المصروفات</span>
+              <strong class="red">{{ p.costs | mizanMoney }}</strong>
+              <small>حسابات الفئة (5xxx)</small>
+            </article>
+            <article>
+              <span>{{ p.netProfit >= 0 ? 'صافي الربح للترحيل' : 'صافي الخسارة للترحيل' }}</span>
+              <strong class="gold">{{ p.netProfit | mizanMoney }}</strong>
+              <small>يُرحّل إلى 3201 · الأرباح المحتجزة</small>
+            </article>
+          </div>
+          <div class="button-row" style="justify-content: space-between">
+            <button class="secondary-btn" (click)="back()">→ السابق</button>
+            <button class="primary-btn" (click)="next()">معاينة قيود الإقفال وأول المدة ←</button>
+          </div>
+        </section>
+      }
+      @case (3) {
+        <div class="split">
+          <section class="panel">
+            <div class="section-title">
+              <h2>قيد الإقفال ({{ year }}-12-31)</h2>
+              <span class="badge amber">{{ p.closingLines.length }} سطر</span>
+            </div>
+            <table>
+              <thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th></tr></thead>
+              <tbody>
+                @for (l of p.closingLines; track $index) {
+                  <tr>
+                    <td>{{ accountName(l.accountId) }}</td>
+                    <td class="numeric">{{ l.debit ? money(l.debit) : '—' }}</td>
+                    <td class="numeric">{{ l.credit ? money(l.credit) : '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+          <section class="panel">
+            <div class="section-title">
+              <h2>أرصدة أول المدة ({{ year + 1 }}-01-01)</h2>
+              <span class="badge info">{{ p.openingLines.length }} سطر</span>
+            </div>
+            <table>
+              <thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th></tr></thead>
+              <tbody>
+                @for (l of p.openingLines; track $index) {
+                  <tr>
+                    <td>{{ accountName(l.accountId) }}</td>
+                    <td class="numeric">{{ l.debit ? money(l.debit) : '—' }}</td>
+                    <td class="numeric">{{ l.credit ? money(l.credit) : '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+        </div>
+        <div class="button-row" style="justify-content: space-between">
+          <button class="secondary-btn" (click)="back()">→ السابق</button>
+          <button class="primary-btn" (click)="next()">الانتقال للتأكيد النهائي ←</button>
+        </div>
+      }
+      @case (4) {
+        <section class="panel stack">
+          <div class="button-row">
+            <svg lucideLock [size]="22" class="gold"></svg>
+            <h2>تأكيد إقفال السنة المالية {{ year }} وفتح سنة {{ year + 1 }}</h2>
+          </div>
+          <div class="summary stack">
+            <p>عند التنفيذ سيتم اتخاذ الإجراءات التالية فوراً وبصورة متوازنة:</p>
+            <small>• إنشاء وترحيل قيد الإقفال بتاريخ {{ year }}-12-31 وتصفير حسابات الإيرادات والمصروفات في 3201.</small>
+            <small>• إنشاء وترحيل قيد أرصدة أول المدة بتاريخ {{ year + 1 }}-01-01.</small>
+            <small>• قفل جميع الأشهر المالية لسنة {{ year }} لمنع أي تعديل رجعي.</small>
+          </div>
+          <div class="button-row" style="justify-content: space-between">
+            <button class="secondary-btn" (click)="back()">→ السابق</button>
+            <button class="primary-btn" [disabled]="p.unbalancedCount > 0" (click)="execute()">
+              <svg lucideLock [size]="16"></svg> تأكيد وتنفيذ الإقفال السنوي
+            </button>
+          </div>
+        </section>
+      }
+    }
+  }
+</div>

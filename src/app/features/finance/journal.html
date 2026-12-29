@@ -1,0 +1,239 @@
+<div class="journal-page">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">المحاسبة · {{ tenants.selectedTenant().name }}</span>
+      <h1>القيود اليومية</h1>
+      <p>إنشاء واعتماد القيود المزدوجة</p>
+    </div>
+    <div class="actions">
+      <button class="secondary-btn no-print" (click)="exportCsv()">تصدير CSV</button
+      ><button class="primary-btn no-print" (click)="newEntry()">＋ قيد جديد</button>
+    </div>
+  </div>
+
+  <div class="journal-layout">
+    <section class="journal-card">
+      <div class="card-head">
+        <h2>بيانات القيد</h2>
+        <span>{{ editing()?.number || 'JE-2026-' + (tenants.entries().length + 1801) }}</span>
+      </div>
+      <form [formGroup]="journal">
+        <div class="form-grid">
+          <label>التاريخ<input type="date" formControlName="date" /></label
+          ><label>المرجع<input formControlName="reference" placeholder="مرجع خارجي" /></label>
+          <div class="wide picker-field">
+            <label for="journal-center">مركز التكلفة</label>
+            <app-journal-picker
+              fieldId="journal-center"
+              label="مركز التكلفة"
+              formControlName="center"
+              [options]="centerOptions()"
+            />
+          </div>
+          <label class="wide"
+            >البيان<input formControlName="description" placeholder="وصف الحركة المحاسبية"
+          /></label>
+        </div>
+        <div class="lines-table">
+          <div class="line-head" aria-hidden="true">
+            <span>الحساب</span><span>الوصف</span><span>مدين</span><span>دائن</span><span></span>
+          </div>
+          <div formArrayName="lines">
+            @for (line of lines.controls; track line; let i = $index) {
+              <div class="line-row" [formGroupName]="i">
+                <div class="picker-field">
+                  <label [for]="'journal-account-' + i"><span>الحساب</span></label>
+                  <app-journal-picker
+                    [fieldId]="'journal-account-' + i"
+                    [label]="'الحساب، السطر ' + (i + 1)"
+                    formControlName="accountId"
+                    [options]="accountOptions()"
+                  />
+                </div>
+                <label
+                  ><span>الوصف</span><input formControlName="description" placeholder="الشرح"
+                /></label>
+                <label
+                  ><span>مدين</span
+                  ><input class="numeric" type="number" [step]="moneyStep()" formControlName="debit"
+                /></label>
+                <label
+                  ><span>دائن</span
+                  ><input class="numeric" type="number" [step]="moneyStep()" formControlName="credit"
+                /></label>
+                <button
+                  type="button"
+                  [disabled]="lines.length <= 2"
+                  [attr.aria-label]="'حذف السطر ' + (i + 1)"
+                  (click)="removeLine(i)"
+                >
+                  ×
+                </button>
+              </div>
+            }
+          </div>
+          <button class="add-row" type="button" (click)="addLine()">＋ إضافة سطر</button>
+        </div>
+      </form>
+    </section>
+    @let summary = totals();
+    <aside class="validator">
+      <span>التحقق من التوازن</span>
+      <strong role="status" [class.bad]="!summary.balanced">{{
+        summary.balanced ? 'القيد متزن ✓' : 'القيد غير متزن'
+      }}</strong>
+      <div>
+        <p>
+          <span>إجمالي المدين</span
+          ><b class="numeric">{{ summary.totalDebit | mizanMoney }}</b>
+        </p>
+        <p>
+          <span>إجمالي الدائن</span
+          ><b class="numeric">{{ summary.totalCredit | mizanMoney }}</b>
+        </p>
+        <p>
+          <span>الفرق</span
+          ><b [class.rose]="!summary.balanced" class="numeric"
+            >{{ summary.difference | mizanMoney }}</b
+          >
+        </p>
+      </div>
+      <div class="validator-actions">
+        <button class="secondary-btn" (click)="saveDraft()">حفظ كمسودة</button
+        ><button class="primary-btn" [disabled]="!summary.balanced" (click)="postDraft()">
+          اعتماد وترحيل
+        </button>
+      </div>
+    </aside>
+  </div>
+  <section class="panel entries-panel">
+    <div class="entries-toolbar">
+      <div class="entries-heading">
+        <h2>القيود الأخيرة</h2>
+        <span class="entries-count">{{ filteredEntries().length }} قيد</span>
+      </div>
+      <div class="entries-controls">
+        <div class="entries-search">
+          <svg lucideSearch [size]="15" strokeWidth="1.8" aria-hidden="true"></svg>
+          <input
+            type="search"
+            placeholder="بحث برقم القيد أو المرجع أو البيان..."
+            [value]="query()"
+            (input)="setQuery($any($event.target).value)"
+            aria-label="بحث في القيود الأخيرة"
+          />
+        </div>
+        <div class="filter-pills" role="tablist" aria-label="تصفية حسب الحالة">
+          @for (tab of statusTabs; track tab.id) {
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="statusFilter() === tab.id"
+              [class.active]="statusFilter() === tab.id"
+              (click)="setStatus(tab.id)"
+            >
+              {{ tab.label }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>رقم القيد</th>
+            <th>المرجع</th>
+            <th>البيان</th>
+            <th>التاريخ</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of pagedEntries(); track entry.id) {
+            <tr>
+              <td data-label="رقم القيد" class="numeric">{{ entry.number }}</td>
+              <td data-label="المرجع" class="numeric">{{ entry.reference || '—' }}</td>
+              <td data-label="البيان">{{ entry.description }}</td>
+              <td data-label="التاريخ" class="numeric">{{ entry.date }}</td>
+              <td data-label="الحالة">
+                <span
+                  class="status"
+                  [class.draft]="entry.status === 'draft'"
+                  [class.reversed]="entry.status === 'reversed'"
+                  >{{
+                    entry.status === 'posted'
+                      ? 'مُرحّل'
+                      : entry.status === 'reversed'
+                        ? 'معكوس'
+                        : 'مسودة'
+                  }}</span
+                >
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell">
+                  <span class="row-tools">
+                    <button type="button" class="icon-action view-entry" title="معاينة" aria-label="معاينة" aria-haspopup="dialog" (click)="detail.set(entry)"><svg lucideEye [size]="16" aria-hidden="true"></svg></button>
+                    @if (entry.status === 'draft') {
+                      <button type="button" class="icon-action" title="تعديل" aria-label="تعديل" (click)="editDraft(entry)"><svg lucidePencil [size]="16" aria-hidden="true"></svg></button>
+                    } @else if (entry.manual && entry.status === 'posted') {
+                      <button type="button" class="icon-action danger" title="قيد عكسي" aria-label="قيد عكسي" (click)="engine.reverse(entry)"><svg lucideUndo2 [size]="16" aria-hidden="true"></svg></button>
+                    }
+                  </span>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="empty-row">لا توجد قيود مطابقة لمعايير البحث</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (filteredEntries().length > 0) {
+      <div class="pager">
+        <span class="pager-info">
+          عرض <b>{{ rangeStart() }}–{{ rangeEnd() }}</b> من <b>{{ filteredEntries().length }}</b> قيد
+        </span>
+        <nav class="pager-nav" aria-label="التنقل بين صفحات القيود">
+          <button
+            type="button"
+            class="pager-btn"
+            [disabled]="currentPage() <= 1"
+            (click)="goToPage(currentPage() - 1)"
+            aria-label="الصفحة السابقة"
+            title="السابق"
+          >
+            <svg lucideChevronRight [size]="16" strokeWidth="2" aria-hidden="true"></svg>
+          </button>
+          @for (p of pages(); track p) {
+            <button
+              type="button"
+              class="pager-page"
+              [class.active]="p === currentPage()"
+              [attr.aria-current]="p === currentPage() ? 'page' : null"
+              (click)="goToPage(p)"
+            >
+              {{ p }}
+            </button>
+          }
+          <button
+            type="button"
+            class="pager-btn"
+            [disabled]="currentPage() >= totalPages()"
+            (click)="goToPage(currentPage() + 1)"
+            aria-label="الصفحة التالية"
+            title="التالي"
+          >
+            <svg lucideChevronLeft [size]="16" strokeWidth="2" aria-hidden="true"></svg>
+          </button>
+        </nav>
+      </div>
+    }
+  </section>
+</div>
+@if (detail(); as entry) {
+  <app-journal-details [initial]="entry" (closed)="detail.set(null)" />
+}

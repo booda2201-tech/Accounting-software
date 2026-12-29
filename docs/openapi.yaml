@@ -1,0 +1,963 @@
+openapi: 3.1.0
+info:
+  title: Mizan Cloud Accounting API
+  version: 2.0.0
+  description: Multi-Tenant Egyptian & IFRS Accounting SaaS REST API (matches mockBackendInterceptor contract).
+servers:
+  - url: https://api.mizan.local/api/v1
+    description: Local / Staging API Gateway
+security:
+  - bearerAuth: []
+    tenantHeader: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    tenantHeader:
+      type: apiKey
+      in: header
+      name: X-Tenant-Id
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        data: {}
+    LineItem:
+      type: object
+      required: [name, qty, price]
+      properties:
+        name: { type: string }
+        qty: { type: number }
+        price: { type: number }
+    TenantLocalization:
+      type: object
+      required: [countryCode, currencyCode, currencyDecimals, defaultVatRate, eInvoicingProvider, payrollPack]
+      properties:
+        countryCode: { type: string, enum: [EG, SA, KW] }
+        countryNameAr: { type: string }
+        countryNameEn: { type: string }
+        currencyCode: { type: string, enum: [EGP, SAR, KWD] }
+        currencySymbolAr: { type: string, enum: ['Ø¬.Ù…', 'Ø±.Ø³', 'Ø¯.Ùƒ'] }
+        currencyDecimals: { type: integer, enum: [2, 3] }
+        defaultVatRate: { type: number, enum: [14, 15, 0] }
+        whtEnabled: { type: boolean }
+        zakatEnabled: { type: boolean }
+        eInvoicingProvider: { type: string, enum: [ETA, ZATCA, NONE] }
+        payrollPack: { type: string, enum: [EG_TAX_INSURANCE, SA_GOSI_EOSB, KW_PIFSS_EOSB] }
+        bilingualInvoiceDefault: { type: boolean }
+        taxIdLabelAr: { type: string }
+        taxIdLabelEn: { type: string }
+paths:
+  /expenses:
+    get:
+      tags: [Expenses]
+      summary: List operating expenses
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Expenses]
+      summary: Record operating expense (auto-posts balanced journal when approveNow=true)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountId, center, amount, paymentSource]
+              properties:
+                accountId: { type: string, example: utilities }
+                center: { type: string }
+                amount: { type: number, example: 4500 }
+                vatIncluded: { type: boolean, example: true }
+                paymentSource: { type: string, enum: [cash, bank, custody] }
+                custodyId: { type: string }
+                receiptRef: { type: string, example: RCP-501 }
+                notes: { type: string }
+                approveNow: { type: boolean, example: true }
+      responses: { '200': { description: Created } }
+  /expenses/{id}/approve:
+    post:
+      tags: [Expenses]
+      summary: Approve pending expense and post journal entry
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Approved } }
+  /treasury/custody:
+    get:
+      tags: [Custody]
+      summary: List employee custodies
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Custody]
+      summary: Create new employee custody (Dr. 1105 / Cr. Cash or Bank)
+      responses: { '200': { description: Created } }
+  /treasury/custody/issue:
+    post:
+      tags: [Custody]
+      summary: Top-up existing employee custody
+      responses: { '200': { description: OK } }
+  /treasury/custody/settle:
+    post:
+      tags: [Custody]
+      summary: Settle custody expense (Dr. Expense + optional VAT / Cr. 1105)
+      responses: { '200': { description: OK } }
+  /treasury/reconciliation:
+    get:
+      tags: [Reconciliation]
+      summary: List approved bank reconciliations
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Reconciliation]
+      summary: Approve bank reconciliation when difference equals 0.00 EGP
+      responses: { '200': { description: Approved } }
+  /treasury/reconciliation/adjustment:
+    post:
+      tags: [Reconciliation]
+      summary: Post bank fee or interest adjustment
+      responses: { '200': { description: Posted } }
+  /inventory/products:
+    post:
+      tags: [Inventory ERP]
+      summary: Create or update product SKU (Multi-UOM, Batch/Serial tracking, Bundles/Kits)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, minimum]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                category: { type: string }
+                barcode: { type: string }
+                baseUom: { type: string }
+                secondaryUom: { type: string }
+                uomFactor: { type: integer }
+                trackingMode: { type: string, enum: [none, batch, serial] }
+                price: { type: number }
+                salePrice: { type: number }
+                minimum: { type: integer }
+                maxStock: { type: integer }
+                warehouseId: { type: string }
+                initialQty: { type: integer }
+                isBundle: { type: boolean }
+                bundleComponents:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sku: { type: string }
+                      qty: { type: integer }
+      responses: { '200': { description: Product saved } }
+  /inventory/warehouses:
+    post:
+      tags: [Inventory ERP]
+      summary: Create warehouse (main, branch, van, or non-sellable scrap warehouse)
+      responses: { '200': { description: Warehouse created } }
+  /inventory/grn:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Goods Receipt Note (GRN), recalc Weighted Average Cost, optional PO link
+      responses: { '200': { description: GRN posted } }
+  /inventory/issue:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Stock Issue Voucher (FEFO batch selection, Dr. 5203 / Cr. 1301)
+      responses: { '200': { description: Stock issued } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory ERP]
+      summary: Create inter-warehouse transfer (immediate or 2-step in_transit)
+      responses: { '200': { description: Transfer created } }
+  /inventory/transfers/{id}/receive:
+    post:
+      tags: [Inventory ERP]
+      summary: Confirm receipt of an in_transit warehouse transfer
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Transfer received } }
+  /inventory/scrap:
+    post:
+      tags: [Inventory ERP]
+      summary: Move damaged/expired stock to scrap warehouse or write off (Dr. 5209 / Cr. 1301)
+      responses: { '200': { description: Scrap recorded } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory ERP]
+      summary: Post warehouse-scoped or full stocktake variance adjustment
+      responses: { '200': { description: Stocktake reconciled } }
+  /inventory/reorder-po:
+    post:
+      tags: [Inventory ERP]
+      summary: Auto-generate draft Purchase Order for SKUs below minimum reorder level
+      responses: { '200': { description: Draft PO created } }
+  /payroll/employees:
+    get:
+      tags: [Payroll]
+      summary: List employees and active advances
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Payroll]
+      summary: Add new employee
+      responses: { '200': { description: Created } }
+  /payroll/advances:
+    post:
+      tags: [Payroll]
+      summary: Issue employee salary advance (Dr. 1106 / Cr. Cash or Bank)
+      responses: { '200': { description: Posted } }
+  /inventory/products:
+    post:
+      tags: [Inventory ERP]
+      summary: Create or update product SKU (Multi-UOM, Batch/Serial tracking, Bundles/Kits)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, minimum]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                category: { type: string }
+                barcode: { type: string }
+                baseUom: { type: string }
+                secondaryUom: { type: string }
+                uomFactor: { type: integer }
+                trackingMode: { type: string, enum: [none, batch, serial] }
+                price: { type: number }
+                salePrice: { type: number }
+                minimum: { type: integer }
+                maxStock: { type: integer }
+                warehouseId: { type: string }
+                initialQty: { type: integer }
+                isBundle: { type: boolean }
+                bundleComponents:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sku: { type: string }
+                      qty: { type: integer }
+      responses: { '200': { description: Product saved } }
+  /inventory/warehouses:
+    post:
+      tags: [Inventory ERP]
+      summary: Create warehouse (main, branch, van, or non-sellable scrap warehouse)
+      responses: { '200': { description: Warehouse created } }
+  /inventory/grn:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Goods Receipt Note (GRN), recalc Weighted Average Cost, optional PO link
+      responses: { '200': { description: GRN posted } }
+  /inventory/issue:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Stock Issue Voucher (FEFO batch selection, Dr. 5203 / Cr. 1301)
+      responses: { '200': { description: Stock issued } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory ERP]
+      summary: Create inter-warehouse transfer (immediate or 2-step in_transit)
+      responses: { '200': { description: Transfer created } }
+  /inventory/transfers/{id}/receive:
+    post:
+      tags: [Inventory ERP]
+      summary: Confirm receipt of an in_transit warehouse transfer
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Transfer received } }
+  /inventory/scrap:
+    post:
+      tags: [Inventory ERP]
+      summary: Move damaged/expired stock to scrap warehouse or write off (Dr. 5209 / Cr. 1301)
+      responses: { '200': { description: Scrap recorded } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory ERP]
+      summary: Post warehouse-scoped or full stocktake variance adjustment
+      responses: { '200': { description: Stocktake reconciled } }
+  /inventory/reorder-po:
+    post:
+      tags: [Inventory ERP]
+      summary: Auto-generate draft Purchase Order for SKUs below minimum reorder level
+      responses: { '200': { description: Draft PO created } }
+  /payroll/runs:
+    get:
+      tags: [Payroll]
+      summary: List posted monthly payroll runs
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Payroll]
+      summary: Approve and post monthly payroll run (multi-line journal + advance deduction)
+      responses: { '200': { description: Posted } }
+  /inventory/products:
+    post:
+      tags: [Inventory ERP]
+      summary: Create or update product SKU (Multi-UOM, Batch/Serial tracking, Bundles/Kits)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, minimum]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                category: { type: string }
+                barcode: { type: string }
+                baseUom: { type: string }
+                secondaryUom: { type: string }
+                uomFactor: { type: integer }
+                trackingMode: { type: string, enum: [none, batch, serial] }
+                price: { type: number }
+                salePrice: { type: number }
+                minimum: { type: integer }
+                maxStock: { type: integer }
+                warehouseId: { type: string }
+                initialQty: { type: integer }
+                isBundle: { type: boolean }
+                bundleComponents:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sku: { type: string }
+                      qty: { type: integer }
+      responses: { '200': { description: Product saved } }
+  /inventory/warehouses:
+    post:
+      tags: [Inventory ERP]
+      summary: Create warehouse (main, branch, van, or non-sellable scrap warehouse)
+      responses: { '200': { description: Warehouse created } }
+  /inventory/grn:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Goods Receipt Note (GRN), recalc Weighted Average Cost, optional PO link
+      responses: { '200': { description: GRN posted } }
+  /inventory/issue:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Stock Issue Voucher (FEFO batch selection, Dr. 5203 / Cr. 1301)
+      responses: { '200': { description: Stock issued } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory ERP]
+      summary: Create inter-warehouse transfer (immediate or 2-step in_transit)
+      responses: { '200': { description: Transfer created } }
+  /inventory/transfers/{id}/receive:
+    post:
+      tags: [Inventory ERP]
+      summary: Confirm receipt of an in_transit warehouse transfer
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Transfer received } }
+  /inventory/scrap:
+    post:
+      tags: [Inventory ERP]
+      summary: Move damaged/expired stock to scrap warehouse or write off (Dr. 5209 / Cr. 1301)
+      responses: { '200': { description: Scrap recorded } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory ERP]
+      summary: Post warehouse-scoped or full stocktake variance adjustment
+      responses: { '200': { description: Stocktake reconciled } }
+  /inventory/reorder-po:
+    post:
+      tags: [Inventory ERP]
+      summary: Auto-generate draft Purchase Order for SKUs below minimum reorder level
+      responses: { '200': { description: Draft PO created } }
+  /purchases/orders:
+    get:
+      tags: [Purchases]
+      summary: List purchase orders
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Purchases]
+      summary: Create purchase order
+      responses: { '200': { description: Created } }
+  /purchases/orders/{id}/approve:
+    post:
+      tags: [Purchases]
+      summary: Approve purchase order
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Approved } }
+  /purchases/orders/{id}/convert:
+    post:
+      tags: [Purchases]
+      summary: Convert approved PO into posted Purchase Bill
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Converted } }
+  /sales/credit-notes:
+    get:
+      tags: [Returns]
+      summary: List sales credit notes
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Returns]
+      summary: Issue sales credit note (reverses revenue, VAT, AR & restores inventory)
+      responses: { '200': { description: Posted } }
+  /inventory/products:
+    post:
+      tags: [Inventory ERP]
+      summary: Create or update product SKU (Multi-UOM, Batch/Serial tracking, Bundles/Kits)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, minimum]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                category: { type: string }
+                barcode: { type: string }
+                baseUom: { type: string }
+                secondaryUom: { type: string }
+                uomFactor: { type: integer }
+                trackingMode: { type: string, enum: [none, batch, serial] }
+                price: { type: number }
+                salePrice: { type: number }
+                minimum: { type: integer }
+                maxStock: { type: integer }
+                warehouseId: { type: string }
+                initialQty: { type: integer }
+                isBundle: { type: boolean }
+                bundleComponents:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sku: { type: string }
+                      qty: { type: integer }
+      responses: { '200': { description: Product saved } }
+  /inventory/warehouses:
+    post:
+      tags: [Inventory ERP]
+      summary: Create warehouse (main, branch, van, or non-sellable scrap warehouse)
+      responses: { '200': { description: Warehouse created } }
+  /inventory/grn:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Goods Receipt Note (GRN), recalc Weighted Average Cost, optional PO link
+      responses: { '200': { description: GRN posted } }
+  /inventory/issue:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Stock Issue Voucher (FEFO batch selection, Dr. 5203 / Cr. 1301)
+      responses: { '200': { description: Stock issued } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory ERP]
+      summary: Create inter-warehouse transfer (immediate or 2-step in_transit)
+      responses: { '200': { description: Transfer created } }
+  /inventory/transfers/{id}/receive:
+    post:
+      tags: [Inventory ERP]
+      summary: Confirm receipt of an in_transit warehouse transfer
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Transfer received } }
+  /inventory/scrap:
+    post:
+      tags: [Inventory ERP]
+      summary: Move damaged/expired stock to scrap warehouse or write off (Dr. 5209 / Cr. 1301)
+      responses: { '200': { description: Scrap recorded } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory ERP]
+      summary: Post warehouse-scoped or full stocktake variance adjustment
+      responses: { '200': { description: Stocktake reconciled } }
+  /inventory/reorder-po:
+    post:
+      tags: [Inventory ERP]
+      summary: Auto-generate draft Purchase Order for SKUs below minimum reorder level
+      responses: { '200': { description: Draft PO created } }
+  /purchases/debit-notes:
+    get:
+      tags: [Returns]
+      summary: List purchase debit notes
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Returns]
+      summary: Issue purchase debit note (reverses inventory, Input VAT & AP)
+      responses: { '200': { description: Posted } }
+  /inventory/products:
+    post:
+      tags: [Inventory ERP]
+      summary: Create or update product SKU (Multi-UOM, Batch/Serial tracking, Bundles/Kits)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, minimum]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                category: { type: string }
+                barcode: { type: string }
+                baseUom: { type: string }
+                secondaryUom: { type: string }
+                uomFactor: { type: integer }
+                trackingMode: { type: string, enum: [none, batch, serial] }
+                price: { type: number }
+                salePrice: { type: number }
+                minimum: { type: integer }
+                maxStock: { type: integer }
+                warehouseId: { type: string }
+                initialQty: { type: integer }
+                isBundle: { type: boolean }
+                bundleComponents:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sku: { type: string }
+                      qty: { type: integer }
+      responses: { '200': { description: Product saved } }
+  /inventory/warehouses:
+    post:
+      tags: [Inventory ERP]
+      summary: Create warehouse (main, branch, van, or non-sellable scrap warehouse)
+      responses: { '200': { description: Warehouse created } }
+  /inventory/grn:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Goods Receipt Note (GRN), recalc Weighted Average Cost, optional PO link
+      responses: { '200': { description: GRN posted } }
+  /inventory/issue:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Stock Issue Voucher (FEFO batch selection, Dr. 5203 / Cr. 1301)
+      responses: { '200': { description: Stock issued } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory ERP]
+      summary: Create inter-warehouse transfer (immediate or 2-step in_transit)
+      responses: { '200': { description: Transfer created } }
+  /inventory/transfers/{id}/receive:
+    post:
+      tags: [Inventory ERP]
+      summary: Confirm receipt of an in_transit warehouse transfer
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Transfer received } }
+  /inventory/scrap:
+    post:
+      tags: [Inventory ERP]
+      summary: Move damaged/expired stock to scrap warehouse or write off (Dr. 5209 / Cr. 1301)
+      responses: { '200': { description: Scrap recorded } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory ERP]
+      summary: Post warehouse-scoped or full stocktake variance adjustment
+      responses: { '200': { description: Stocktake reconciled } }
+  /inventory/reorder-po:
+    post:
+      tags: [Inventory ERP]
+      summary: Auto-generate draft Purchase Order for SKUs below minimum reorder level
+      responses: { '200': { description: Draft PO created } }
+  /settings/currencies:
+    get:
+      tags: [Currencies]
+      summary: List tenant currencies and exchange rate history
+      responses: { '200': { description: OK } }
+    put:
+      tags: [Currencies]
+      summary: Update exchange rate for foreign currency (USD, SAR, EUR)
+      responses: { '200': { description: Updated } }
+  /settings/currencies/revalue:
+    post:
+      tags: [Currencies]
+      summary: Post realized/unrealized FX Gain or Loss entry (account 4202)
+      responses: { '200': { description: Posted } }
+  /inventory/products:
+    post:
+      tags: [Inventory ERP]
+      summary: Create or update product SKU (Multi-UOM, Batch/Serial tracking, Bundles/Kits)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, minimum]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                category: { type: string }
+                barcode: { type: string }
+                baseUom: { type: string }
+                secondaryUom: { type: string }
+                uomFactor: { type: integer }
+                trackingMode: { type: string, enum: [none, batch, serial] }
+                price: { type: number }
+                salePrice: { type: number }
+                minimum: { type: integer }
+                maxStock: { type: integer }
+                warehouseId: { type: string }
+                initialQty: { type: integer }
+                isBundle: { type: boolean }
+                bundleComponents:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sku: { type: string }
+                      qty: { type: integer }
+      responses: { '200': { description: Product saved } }
+  /inventory/warehouses:
+    post:
+      tags: [Inventory ERP]
+      summary: Create warehouse (main, branch, van, or non-sellable scrap warehouse)
+      responses: { '200': { description: Warehouse created } }
+  /inventory/grn:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Goods Receipt Note (GRN), recalc Weighted Average Cost, optional PO link
+      responses: { '200': { description: GRN posted } }
+  /inventory/issue:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Stock Issue Voucher (FEFO batch selection, Dr. 5203 / Cr. 1301)
+      responses: { '200': { description: Stock issued } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory ERP]
+      summary: Create inter-warehouse transfer (immediate or 2-step in_transit)
+      responses: { '200': { description: Transfer created } }
+  /inventory/transfers/{id}/receive:
+    post:
+      tags: [Inventory ERP]
+      summary: Confirm receipt of an in_transit warehouse transfer
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Transfer received } }
+  /inventory/scrap:
+    post:
+      tags: [Inventory ERP]
+      summary: Move damaged/expired stock to scrap warehouse or write off (Dr. 5209 / Cr. 1301)
+      responses: { '200': { description: Scrap recorded } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory ERP]
+      summary: Post warehouse-scoped or full stocktake variance adjustment
+      responses: { '200': { description: Stocktake reconciled } }
+  /inventory/reorder-po:
+    post:
+      tags: [Inventory ERP]
+      summary: Auto-generate draft Purchase Order for SKUs below minimum reorder level
+      responses: { '200': { description: Draft PO created } }
+  /accounting/budgets:
+    get:
+      tags: [Budgets]
+      summary: List budget lines with live variance analysis
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Budgets]
+      summary: Create or update account/cost-center budget line
+      responses: { '200': { description: Saved } }
+  /accounting/budgets/{id}:
+    delete:
+      tags: [Budgets]
+      summary: Delete budget line
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Deleted } }
+  /accounting/recurring:
+    get:
+      tags: [Recurring]
+      summary: List recurring journal and invoice schedules
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Recurring]
+      summary: Create recurring schedule
+      responses: { '200': { description: Created } }
+  /accounting/recurring/{id}/toggle:
+    post:
+      tags: [Recurring]
+      summary: Pause or resume recurring schedule
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Toggled } }
+  /accounting/recurring/{id}/run:
+    post:
+      tags: [Recurring]
+      summary: Execute recurring schedule immediately and advance nextDate
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Executed } }
+  /accounting/year-end-closing:
+    get:
+      tags: [Year-End Closing]
+      summary: Preview pre-closing checklist, net P&L, closing entry & opening balances
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Year-End Closing]
+      summary: Execute closing entry to 3201, create 2027 opening entry & lock fiscal year 2026
+      responses: { '200': { description: Closed } }
+  /tax/eta:
+    get:
+      tags: [ETA E-Invoicing]
+      summary: List ETA e-invoice & B2C receipt submission queue
+      responses: { '200': { description: OK } }
+  /tax/eta/token:
+    post:
+      tags: [ETA E-Invoicing]
+      summary: Check/toggle USB e-Token signer status
+      responses: { '200': { description: OK } }
+  /tax/eta/{id}/submit:
+    post:
+      tags: [ETA E-Invoicing]
+      summary: Validate & submit document to Egyptian Tax Authority
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Submitted } }
+  /tax/eta/{id}/cancel:
+    post:
+      tags: [ETA E-Invoicing]
+      summary: Cancel valid ETA document within grace window
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Cancelled } }
+  /tax/eta/mapping:
+    put:
+      tags: [ETA E-Invoicing]
+      summary: Map inventory SKU to GS1/EGS code and tax type (T1/T4)
+      responses: { '200': { description: Updated } }
+  /treasury/cheques/receive:
+    post:
+      tags: [Egyptian Cheques]
+      summary: Receive customer cheque into portfolio (Dr. 1203 / Cr. 1201)
+      responses: { '200': { description: Created } }
+  /treasury/cheques/issue:
+    post:
+      tags: [Egyptian Cheques]
+      summary: Issue outgoing vendor cheque (Dr. 2101 / Cr. 2102)
+      responses: { '200': { description: Created } }
+  /treasury/cheques/deposit:
+    post:
+      tags: [Egyptian Cheques]
+      summary: Deposit portfolio cheque for bank collection (Dr. 1204 / Cr. 1203)
+      responses: { '200': { description: Deposited } }
+  /treasury/cheques/endorse:
+    post:
+      tags: [Egyptian Cheques]
+      summary: Endorse portfolio cheque directly to a vendor (Dr. 2101 / Cr. 1203)
+      responses: { '200': { description: Endorsed } }
+  /treasury/cheques/collect:
+    post:
+      tags: [Egyptian Cheques]
+      summary: Confirm cheque collection into bank (Dr. 1102 / Cr. 1204)
+      responses: { '200': { description: Collected } }
+  /treasury/cheques/bounce:
+    post:
+      tags: [Egyptian Cheques]
+      summary: Record bounced cheque & flag customer risk (Dr. 1201 / Cr. 1204)
+      responses: { '200': { description: Bounced } }
+  /treasury/cheques/clear:
+    post:
+      tags: [Egyptian Cheques]
+      summary: Clear outgoing cheque from bank (Dr. 2102 / Cr. 1102)
+      responses: { '200': { description: Cleared } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory]
+      summary: Transfer stock between warehouses
+      responses: { '200': { description: Transferred } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory]
+      summary: Post physical stocktake variance journal entry
+      responses: { '200': { description: Adjusted } }
+  /pos/checkout:
+    post:
+      tags: [POS]
+      summary: Issue instant B2C thermal receipt, deduct stock, post journal & queue ETA/ZATCA receipt
+      responses: { '200': { description: Created } }
+  /tax/zatca/{id}/submit:
+    post:
+      tags: [ZATCA Phase 2]
+      summary: Validate 15-digit Saudi VAT (BR-KSA-37), sign with CSID, generate TLV Base64 QR & clear/report invoice
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                taxId: { type: string, example: '310123456700003' }
+      responses: { '200': { description: Cleared or Reported } }
+  /tax/zatca/{id}/xml:
+    get:
+      tags: [ZATCA Phase 2]
+      summary: Export standards-aligned UBL 2.1 XML invoice with embedded TLV QR
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: application/xml } }
+  /tax/gcc-vat-readiness:
+    post:
+      tags: [Kuwait Compliance]
+      summary: Toggle future GCC 5% VAT readiness mode for Kuwait tenants
+      responses: { '200': { description: Updated } }
+  /payroll/eosb-accrual:
+    post:
+      tags: [GCC Payroll & EOSB]
+      summary: Post monthly End-of-Service Benefits accrual journal entry (Dr. 5208 / Cr. 2206)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [month, monthLabel]
+              properties:
+                month: { type: string, example: '2026-12' }
+                monthLabel: { type: string, example: 'Ø¯ÙŠØ³Ù…Ø¨Ø± 2026' }
+      responses: { '200': { description: Posted } }
+  /inventory/products:
+    post:
+      tags: [Inventory ERP]
+      summary: Create or update product SKU (Multi-UOM, Batch/Serial tracking, Bundles/Kits)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, minimum]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                category: { type: string }
+                barcode: { type: string }
+                baseUom: { type: string }
+                secondaryUom: { type: string }
+                uomFactor: { type: integer }
+                trackingMode: { type: string, enum: [none, batch, serial] }
+                price: { type: number }
+                salePrice: { type: number }
+                minimum: { type: integer }
+                maxStock: { type: integer }
+                warehouseId: { type: string }
+                initialQty: { type: integer }
+                isBundle: { type: boolean }
+                bundleComponents:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sku: { type: string }
+                      qty: { type: integer }
+      responses: { '200': { description: Product saved } }
+  /inventory/warehouses:
+    post:
+      tags: [Inventory ERP]
+      summary: Create warehouse (main, branch, van, or non-sellable scrap warehouse)
+      responses: { '200': { description: Warehouse created } }
+  /inventory/grn:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Goods Receipt Note (GRN), recalc Weighted Average Cost, optional PO link
+      responses: { '200': { description: GRN posted } }
+  /inventory/issue:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Stock Issue Voucher (FEFO batch selection, Dr. 5203 / Cr. 1301)
+      responses: { '200': { description: Stock issued } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory ERP]
+      summary: Create inter-warehouse transfer (immediate or 2-step in_transit)
+      responses: { '200': { description: Transfer created } }
+  /inventory/transfers/{id}/receive:
+    post:
+      tags: [Inventory ERP]
+      summary: Confirm receipt of an in_transit warehouse transfer
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Transfer received } }
+  /inventory/scrap:
+    post:
+      tags: [Inventory ERP]
+      summary: Move damaged/expired stock to scrap warehouse or write off (Dr. 5209 / Cr. 1301)
+      responses: { '200': { description: Scrap recorded } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory ERP]
+      summary: Post warehouse-scoped or full stocktake variance adjustment
+      responses: { '200': { description: Stocktake reconciled } }
+  /inventory/reorder-po:
+    post:
+      tags: [Inventory ERP]
+      summary: Auto-generate draft Purchase Order for SKUs below minimum reorder level
+      responses: { '200': { description: Draft PO created } }
+  /inventory/products:
+    post:
+      tags: [Inventory ERP]
+      summary: Create or update product SKU (Multi-UOM, Batch/Serial tracking, Bundles/Kits)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, minimum]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                category: { type: string }
+                barcode: { type: string }
+                baseUom: { type: string }
+                secondaryUom: { type: string }
+                uomFactor: { type: integer }
+                trackingMode: { type: string, enum: [none, batch, serial] }
+                price: { type: number }
+                salePrice: { type: number }
+                minimum: { type: integer }
+                maxStock: { type: integer }
+                warehouseId: { type: string }
+                initialQty: { type: integer }
+                isBundle: { type: boolean }
+                bundleComponents:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sku: { type: string }
+                      qty: { type: integer }
+      responses: { '200': { description: Product saved } }
+  /inventory/warehouses:
+    post:
+      tags: [Inventory ERP]
+      summary: Create warehouse (main, branch, van, or non-sellable scrap warehouse)
+      responses: { '200': { description: Warehouse created } }
+  /inventory/grn:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Goods Receipt Note (GRN), recalc Weighted Average Cost, optional PO link
+      responses: { '200': { description: GRN posted } }
+  /inventory/issue:
+    post:
+      tags: [Inventory ERP]
+      summary: Post Stock Issue Voucher (FEFO batch selection, Dr. 5203 / Cr. 1301)
+      responses: { '200': { description: Stock issued } }
+  /inventory/transfers:
+    post:
+      tags: [Inventory ERP]
+      summary: Create inter-warehouse transfer (immediate or 2-step in_transit)
+      responses: { '200': { description: Transfer created } }
+  /inventory/transfers/{id}/receive:
+    post:
+      tags: [Inventory ERP]
+      summary: Confirm receipt of an in_transit warehouse transfer
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Transfer received } }
+  /inventory/scrap:
+    post:
+      tags: [Inventory ERP]
+      summary: Move damaged/expired stock to scrap warehouse or write off (Dr. 5209 / Cr. 1301)
+      responses: { '200': { description: Scrap recorded } }
+  /inventory/stocktake:
+    post:
+      tags: [Inventory ERP]
+      summary: Post warehouse-scoped or full stocktake variance adjustment
+      responses: { '200': { description: Stocktake reconciled } }
+  /inventory/reorder-po:
+    post:
+      tags: [Inventory ERP]
+      summary: Auto-generate draft Purchase Order for SKUs below minimum reorder level
+      responses: { '200': { description: Draft PO created } }

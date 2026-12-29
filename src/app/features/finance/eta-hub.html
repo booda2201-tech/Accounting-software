@@ -1,0 +1,535 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }} · {{ pack().countryCode }}</span>
+      <h1>{{ hubTitle() }}</h1>
+      <p>{{ hubSubtitle() }}</p>
+    </div>
+    <div class="actions">
+      @if (!isKW()) {
+        <button
+          type="button"
+          class="secondary-btn"
+          (click)="toggleToken()"
+          [title]="book().etaTokenConnected ? 'انقر لمحاكاة الفصل' : 'انقر للتوصيل'"
+        >
+          <span
+            class="badge"
+            [class.warn]="!book().etaTokenConnected"
+            style="border: 0; background: transparent; padding: 0"
+          >
+            @if (isSA()) {
+              {{ book().etaTokenConnected ? 'الختم التشفيري متصل (CSID)' : 'الختم التشفيري غير متصل' }}
+            } @else {
+              {{ book().etaTokenConnected ? 'USB e-Token متصل' : 'USB e-Token غير متصل' }}
+            }
+          </span>
+        </button>
+      }
+      <a class="primary-btn" routerLink="/reports">التقارير والإقرارات</a>
+    </div>
+  </div>
+
+  <!-- ==================== EGYPT (ETA) ==================== -->
+  @if (isEG()) {
+    <div class="stats">
+      <article>
+        <span>مستندات معتمدة (Valid)</span>
+        <strong class="green">{{ validCount() }}</strong>
+        <small>موثقة بـ UUID لدى المصلحة</small>
+      </article>
+      <article>
+        <span>بانتظار الإرسال</span>
+        <strong class="gold">{{ pendingCount() }}</strong>
+        <small>جاهزة للتوقيع والإرسال</small>
+      </article>
+      <article>
+        <span>مرفوضة (Invalid)</span>
+        <strong class="red">{{ invalidCount() }}</strong>
+        <small>تحتاج تعديل وإعادة إرسال</small>
+      </article>
+      <article>
+        <span>إيصالات B2C</span>
+        <strong>{{ receiptsCount() }}</strong>
+        <small>واردة من نقاط البيع POS</small>
+      </article>
+    </div>
+
+    <div class="tabs">
+      <button [class.active]="mainTab() === 'queue'" (click)="mainTab.set('queue')">
+        طابور الإرسال للمصلحة
+      </button>
+      <button [class.active]="mainTab() === 'mapping'" (click)="mainTab.set('mapping')">
+        أكواد الأصناف (GS1 / EGS)
+      </button>
+      <button [class.active]="mainTab() === 'returns'" (click)="mainTab.set('returns')">
+        ملخص الإقرارات (نموذج 10 &amp; 41)
+      </button>
+    </div>
+
+    @if (mainTab() === 'queue') {
+      <section class="panel">
+        <div class="tools">
+          <input
+            type="search"
+            placeholder="بحث برقم الفاتورة أو العميل أو UUID..."
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+          />
+          <div class="tabs">
+            @for (f of queueFilters; track f) {
+              <button [class.active]="filter() === f" (click)="filter.set(f)">{{ f }}</button>
+            }
+          </div>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>المستند</th>
+              <th>النوع</th>
+              <th>الطرف / {{ pack().taxIdLabelAr }}</th>
+              <th>ETA UUID</th>
+              <th>الإجمالي</th>
+              <th>الحالة</th>
+              <th class="actions-col">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (d of visibleDocs(); track d.id) {
+              <tr>
+                <td data-label="المستند" class="gold"><bdi>{{ d.docNumber }}</bdi><small>{{ d.date }}</small></td>
+                <td data-label="النوع"><span class="badge info">{{ d.docType }}</span></td>
+                <td data-label="الطرف">
+                  {{ d.partyName }}
+                  <small>ضريبي: <bdi dir="ltr">{{ d.partyTaxId || 'غير مسجل' }}</bdi></small>
+                  @if (d.errorReason) {
+                    <small class="red">{{ d.errorReason }}</small>
+                  }
+                </td>
+                <td data-label="UUID" class="numeric"><bdi dir="ltr">{{ d.uuid || '—' }}</bdi></td>
+                <td data-label="الإجمالي"><b>{{ d.total | mizanMoney }}</b><small>ضريبة {{ d.vat | mizanMoney:false }}</small></td>
+                <td data-label="الحالة">
+                  <span
+                    class="badge"
+                    [class.amber]="d.status === 'بانتظار الإرسال'"
+                    [class.warn]="d.status === 'مرفوضة' || d.status === 'ملغاة'"
+                    >{{ d.status }}</span
+                  >
+                </td>
+                <td data-label="إجراءات" class="actions-col">
+                  <div class="row-cell stock-actions">
+                    @if (d.status === 'بانتظار الإرسال') {
+                      <button type="button" class="pill-add" (click)="submit(d)">
+                        <svg lucideSend [size]="13"></svg> إرسال للمصلحة
+                      </button>
+                    } @else if (d.status === 'مرفوضة') {
+                      <button type="button" class="btn-convert" (click)="openFix(d)">
+                        <svg lucideRefreshCw [size]="13" style="margin-inline-end: 4px"></svg> تعديل وإعادة إرسال
+                      </button>
+                    } @else if (d.status === 'معتمدة') {
+                      <button type="button" class="icon-action" title="تحميل JSON" aria-label="تحميل JSON" (click)="downloadJson(d)">
+                        <svg lucideDownload [size]="15"></svg>
+                      </button>
+                      <button type="button" class="icon-action danger" title="إلغاء خلال المهلة" aria-label="إلغاء" (click)="cancel(d)">
+                        <svg lucideXCircle [size]="15"></svg>
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="hint">لا توجد مستندات مطابقة</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+
+    @if (mainTab() === 'mapping') {
+      <section class="panel">
+        <div class="section-title">
+          <h2>ربط الأصناف بأكواد الضريبة المصرية (GS1 / EGS)</h2>
+          <small>{{ book().products.length }} صنف</small>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>الكود (SKU)</th>
+              <th>اسم الصنف</th>
+              <th>كود EGS / GS1</th>
+              <th>نوع الضريبة</th>
+              <th class="actions-col">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of book().products; track p.sku) {
+              <tr>
+                <td data-label="SKU" class="gold"><bdi>{{ p.sku }}</bdi></td>
+                <td data-label="الصنف">{{ p.name }}</td>
+                <td data-label="EGS"><bdi dir="ltr">{{ p.etaCode || '—' }}</bdi></td>
+                <td data-label="نوع الضريبة"><span class="badge info">{{ p.taxType || 'T1' }}</span></td>
+                <td data-label="إجراءات" class="actions-col">
+                  <button type="button" class="btn-convert" (click)="openMapping(p)">تعديل الكود</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+
+    @if (mainTab() === 'returns') {
+      <div class="split">
+        <section class="panel stack">
+          <div class="pair">
+            <div class="button-row">
+              <svg lucideShieldCheck [size]="20" class="green"></svg>
+              <h2>إقرار القيمة المضافة (نموذج 10)</h2>
+            </div>
+            <span class="badge">ديسمبر 2026</span>
+          </div>
+          <div class="summary stack">
+            <div class="pair"><span>ضريبة المخرجات (2203)</span><b>{{ form10Vat().output | mizanMoney }}</b></div>
+            <div class="pair"><span>ضريبة المدخلات (1202)</span><b>{{ form10Vat().input | mizanMoney }}</b></div>
+            <div class="pair gold"><b>الصافي المستحق / (دائن)</b><strong>{{ form10Vat().net | mizanMoney }}</strong></div>
+          </div>
+          <a class="primary-full" style="text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center" routerLink="/reports">فتح تقرير القيمة المضافة</a>
+        </section>
+
+        <section class="panel stack">
+          <div class="pair">
+            <div class="button-row">
+              <svg lucideCheckCircle2 [size]="20" class="gold"></svg>
+              <h2>إقرار الخصم والتحصيل (نموذج 41)</h2>
+            </div>
+            <span class="badge info">الربع الرابع 2026</span>
+          </div>
+          <div class="summary stack">
+            <div class="pair"><span>عدد فواتير المشتريات</span><b>{{ form41Wht().count }} فاتورة</b></div>
+            <div class="pair"><span>الوعاء الخاضع للخصم</span><b>{{ form41Wht().base | mizanMoney }}</b></div>
+            <div class="pair gold"><b>ضريبة الخصم المستحقة</b><strong>{{ form41Wht().wht | mizanMoney }}</strong></div>
+          </div>
+          <a class="primary-full" style="text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center" routerLink="/reports">فتح نموذج 41 التفصيلي</a>
+        </section>
+      </div>
+    }
+  }
+
+  <!-- ==================== SAUDI ARABIA (ZATCA Phase 2 + Zakat) ==================== -->
+  @if (isSA()) {
+    <div class="stats">
+      <article>
+        <span>B2B معتمدة (Clearance)</span>
+        <strong class="green">{{ b2bClearedCount() }}</strong>
+        <small>فواتير ضريبية قياسية</small>
+      </article>
+      <article>
+        <span>B2C مُبلّغ عنها (Reporting)</span>
+        <strong class="green">{{ b2cReportedCount() }}</strong>
+        <small>فواتير ضريبية مبسطة</small>
+      </article>
+      <article>
+        <span>بانتظار الإرسال</span>
+        <strong class="gold">{{ pendingCount() }}</strong>
+        <small>جاهزة للتوقيع بـ CSID</small>
+      </article>
+      <article>
+        <span>مرفوضة (تحتاج مراجعة)</span>
+        <strong class="red">{{ invalidCount() }}</strong>
+        <small>فحص الرقم الضريبي (15 رقم)</small>
+      </article>
+    </div>
+
+    <div class="tabs">
+      <button [class.active]="mainTab() === 'queue'" (click)="mainTab.set('queue')">
+        طابور ZATCA Phase 2 (فاتورة)
+      </button>
+      <button [class.active]="mainTab() === 'returns'" (click)="mainTab.set('returns')">
+        ضريبة القيمة المضافة ({{ vatRate() }}%) والزكاة (2.5%)
+      </button>
+    </div>
+
+    @if (mainTab() === 'queue' || mainTab() === 'mapping') {
+      <section class="panel">
+        <div class="tools">
+          <input
+            type="search"
+            placeholder="بحث برقم الفاتورة أو العميل أو UUID..."
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+          />
+          <div class="tabs">
+            @for (f of saQueueFilters; track f) {
+              <button [class.active]="filter() === f" (click)="filter.set(f)">{{ f }}</button>
+            }
+          </div>
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>المستند</th>
+              <th>الوضع (Mode)</th>
+              <th>العميل / الرقم الضريبي (15 رقم)</th>
+              <th>الإجمالي</th>
+              <th>الحالة</th>
+              <th class="actions-col">إجراءات ZATCA</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (d of visibleDocs(); track d.id) {
+              <tr>
+                <td data-label="المستند" class="gold">
+                  <bdi>{{ d.docNumber }}</bdi>
+                  <small>{{ d.date }}</small>
+                </td>
+                <td data-label="الوضع">
+                  <span class="badge" [class.info]="d.clearanceMode !== 'B2C_REPORTING'" [class.amber]="d.clearanceMode === 'B2C_REPORTING'">
+                    {{ d.clearanceMode === 'B2C_REPORTING' ? 'B2C Reporting' : 'B2B Clearance' }}
+                  </span>
+                </td>
+                <td data-label="العميل">
+                  {{ d.partyName }}
+                  <small>
+                    <bdi dir="ltr">{{ d.partyTaxId || 'غير مسجل' }}</bdi>
+                    @if (d.clearanceMode !== 'B2C_REPORTING' && d.docType !== 'Receipt') {
+                      ·
+                      <span [class.green]="isSaudiVatOk(d.partyTaxId)" [class.red]="!isSaudiVatOk(d.partyTaxId)">
+                        {{ isSaudiVatOk(d.partyTaxId) ? 'مطابق 15 رقم' : 'غير مطابق' }}
+                      </span>
+                    }
+                  </small>
+                  @if (d.errorReason) {
+                    <small class="red">{{ d.errorReason }}</small>
+                  }
+                </td>
+                <td data-label="الإجمالي">
+                  <b>{{ d.total | mizanMoney }}</b>
+                  <small>ضريبة {{ d.vat | mizanMoney:false }}</small>
+                </td>
+                <td data-label="الحالة">
+                  <span
+                    class="badge"
+                    [class.amber]="d.status === 'بانتظار الإرسال'"
+                    [class.warn]="d.status === 'مرفوضة' || d.status === 'ملغاة'"
+                    >{{ d.status }}</span
+                  >
+                </td>
+                <td data-label="إجراءات" class="actions-col">
+                  <div class="row-cell stock-actions">
+                    <button type="button" class="icon-action" title="معاينة QR / TLV Base64" aria-label="QR TLV" (click)="openQrModal(d)">
+                      <svg lucideQrCode [size]="15"></svg>
+                    </button>
+                    <button type="button" class="icon-action" title="تحميل UBL 2.1 XML" aria-label="تحميل UBL 2.1 XML" (click)="downloadXml(d)">
+                      <svg lucideFileCode2 [size]="15"></svg>
+                    </button>
+                    @if (d.status === 'بانتظار الإرسال') {
+                      <button type="button" class="pill-add" (click)="submit(d)">
+                        <svg lucideSend [size]="13"></svg> إرسال لـ ZATCA
+                      </button>
+                    } @else if (d.status === 'مرفوضة') {
+                      <button type="button" class="btn-convert" (click)="openFix(d)">
+                        <svg lucideRefreshCw [size]="13" style="margin-inline-end: 4px"></svg> تصحيح وإعادة إرسال
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="hint">لا توجد مستندات مطابقة</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+
+    @if (mainTab() === 'returns') {
+      <div class="split">
+        <section class="panel stack">
+          <div class="pair">
+            <div class="button-row">
+              <svg lucideShieldCheck [size]="20" class="green"></svg>
+              <h2>إقرار ضريبة القيمة المضافة ({{ vatRate() }}%)</h2>
+            </div>
+            <span class="badge">هيئة الزكاة والضريبة والجمارك</span>
+          </div>
+          <div class="summary stack">
+            <div class="pair"><span>ضريبة المخرجات (2203)</span><b>{{ form10Vat().output | mizanMoney }}</b></div>
+            <div class="pair"><span>ضريبة المدخلات (1202)</span><b>{{ form10Vat().input | mizanMoney }}</b></div>
+            <div class="pair gold"><b>الصافي المستحق / (مسترد)</b><strong>{{ form10Vat().net | mizanMoney }}</strong></div>
+          </div>
+          <a class="primary-full" style="text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center" routerLink="/reports">فتح إقرار القيمة المضافة التفصيلي</a>
+        </section>
+
+        <section class="panel stack">
+          <div class="pair">
+            <div class="button-row">
+              <svg lucideCheckCircle2 [size]="20" class="gold"></svg>
+              <h2>حاسبة ومخصص الزكاة الشرعية (2.5%)</h2>
+            </div>
+            <span class="badge info">من الأستاذ العام مباشرة</span>
+          </div>
+          <div class="summary stack">
+            <div class="pair"><span>حقوق الملكية (3xxx)</span><b>{{ zakatCalc().equity | mizanMoney }}</b></div>
+            <div class="pair"><span>صافي الربح للعام</span><b>{{ zakatCalc().netProfit | mizanMoney }}</b></div>
+            <div class="pair"><span>مخصص نهاية الخدمة (2206)</span><b>{{ zakatCalc().eosbProv | mizanMoney }}</b></div>
+            <div class="pair"><span>يُخصم: صافي الأصول الثابتة</span><b class="red">−{{ zakatCalc().netFixedAssets | mizanMoney }}</b></div>
+            <div class="pair"><span>الوعاء الزكوي التقديري</span><b>{{ zakatCalc().zakatBase | mizanMoney }}</b></div>
+            <div class="pair gold"><b>الزكاة الشرعية التقديرية (2.5%)</b><strong>{{ zakatCalc().zakatDue | mizanMoney }}</strong></div>
+          </div>
+          <button type="button" class="primary-full" (click)="exportZakatCsv()">تصدير مسودة الزكاة CSV</button>
+        </section>
+      </div>
+    }
+  }
+
+  <!-- ==================== KUWAIT (Commercial & Financial Compliance) ==================== -->
+  @if (isKW()) {
+    <div class="stats">
+      <article>
+        <span>ضريبة القيمة المضافة</span>
+        <strong class="green">0%</strong>
+        <small>غير مطبقة حالياً في دولة الكويت</small>
+      </article>
+      <article>
+        <span>فواتير تجارية ثنائية اللغة</span>
+        <strong>{{ kwSalesCount() }}</strong>
+        <small>{{ kwSalesTotal() | mizanMoney }}</small>
+      </article>
+      <article>
+        <span>قيود يومية مُرحّلة ومتزنة</span>
+        <strong class="gold">{{ kwPostedCount() }}</strong>
+        <small>دقة 3 منازل عشرية (فلس)</small>
+      </article>
+      <article>
+        <span>موظفون نشطون (PIFSS / WPS)</span>
+        <strong>{{ kwStaffCount() }}</strong>
+        <small>التأمينات الكويتية ونهاية الخدمة</small>
+      </article>
+    </div>
+
+    <section class="panel stack">
+      <div class="pair" style="align-items: center; gap: 16px; flex-wrap: wrap">
+        <div>
+          <h2>جاهز لتفعيل ضريبة القيمة المضافة الخليجية مستقبلاً</h2>
+          <small>
+            عند صدور قرار تطبيق ضريبة القيمة المضافة في دولة الكويت (5%)، يمكن تفعيل المحرك الضريبي دون أي تغيير في بنية البيانات أو الفواتير.
+          </small>
+        </div>
+        <button
+          type="button"
+          class="switch"
+          role="switch"
+          [class.on]="!!book().gccVatReady"
+          [attr.aria-checked]="!!book().gccVatReady"
+          aria-label="جاهزية ضريبة القيمة المضافة الخليجية"
+          (click)="toggleGccReadiness()"
+        ></button>
+      </div>
+      <div class="summary">
+        <div class="pair">
+          <span>حالة الجاهزية الحالية</span>
+          <span class="badge" [class.info]="!book().gccVatReady">
+            {{ book().gccVatReady ? 'مفعّل · وضع الاختبار المستقبلي (GCC 5% Ready)' : 'ضريبة القيمة المضافة: 0% (الوضع القياسي)' }}
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <div class="split">
+      <section class="panel stack">
+        <div class="button-row">
+          <svg lucideShieldCheck [size]="20" class="green"></svg>
+          <h2>الفواتير التجارية ثنائية اللغة (AR / EN)</h2>
+        </div>
+        <p style="margin: 0; color: var(--text-muted); font-size: 13px">
+          جميع فواتير المبيعات تصدر تلقائياً بصيغة <b>فاتورة تجارية / COMMERCIAL INVOICE</b> مع دقة 3 منازل عشرية ({{ pack().currencySymbolAr }})، رقم الترخيص التجاري، وتفقيد عربي/إنجليزي.
+        </p>
+        <a class="secondary-btn" style="text-align: center; text-decoration: none" routerLink="/sales/invoices">إدارة الفواتير التجارية</a>
+      </section>
+
+      <section class="panel stack">
+        <div class="button-row">
+          <svg lucideCheckCircle2 [size]="20" class="gold"></svg>
+          <h2>الامتثال العمالي والتأمينات (WPS / PIFSS)</h2>
+        </div>
+        <p style="margin: 0; color: var(--text-muted); font-size: 13px">
+          0% ضريبة دخل شخصية، احتساب التأمينات الكويتية للمواطنين، مخصص مكافأة نهاية الخدمة وفق قانون العمل الكويتي، وتصدير ملف رواتب البنك (WPS).
+        </p>
+        <a class="secondary-btn" style="text-align: center; text-decoration: none" routerLink="/payroll">فتح المرتبات ومكافأة نهاية الخدمة</a>
+      </section>
+    </div>
+  }
+
+  <!-- ==================== MODALS ==================== -->
+  @if (modal() === 'fix' && editingDoc; as d) {
+    <app-sheet [centered]="true" [heading]="isSA() ? 'تصحيح وإعادة إرسال إلى ZATCA' : 'تعديل وإعادة إرسال إلى ETA'" (closed)="close()">
+      <div class="stack">
+        <div class="summary">
+          <small class="red">{{ d.errorReason }}</small>
+        </div>
+        <label>
+          {{ pack().taxIdLabelAr }}
+          <input [(ngModel)]="fixedTaxId" [placeholder]="isSA() ? '310123456700003' : 'xxx-xxx-xxx'" />
+        </label>
+        @if (isSA()) {
+          <small [class.green]="isSaudiVatOk(fixedTaxId)" [class.red]="!isSaudiVatOk(fixedTaxId)">
+            {{ isSaudiVatOk(fixedTaxId) ? '✓ صيغة الرقم الضريبي السعودي صحيحة (15 رقم)' : 'يجب أن يتكون من 15 رقماً ويبدأ وينتهي بالرقم 3' }}
+          </small>
+        }
+        <button class="primary-full" (click)="resubmit()">
+          {{ isSA() ? 'التحقق وإعادة الإرسال إلى ZATCA' : 'التحقق وإعادة الإرسال للمصلحة' }}
+        </button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'qr' && qrDoc; as d) {
+    <app-sheet [centered]="true" [heading]="'ZATCA Phase 2 TLV QR · ' + d.docNumber" (closed)="close()">
+      <div class="stack">
+        <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center">
+          <div style="width: 148px; height: 148px; padding: 8px; background: #fff; border-radius: 10px; border: 1px solid #cbd5e1">
+            <svg viewBox="0 0 21 21" shape-rendering="crispEdges" style="width: 100%; height: 100%">
+              <rect width="21" height="21" fill="#ffffff" />
+              @for (c of qrCells(qrBase64); track $index) {
+                <rect [attr.x]="c.x" [attr.y]="c.y" width="1" height="1" fill="#0f172a" />
+              }
+            </svg>
+          </div>
+          <div style="flex: 1; min-width: 220px" class="stack">
+            <div class="pair">
+              <span class="badge">{{ d.clearanceMode === 'B2C_REPORTING' ? 'B2C Reporting' : 'B2B Clearance' }}</span>
+              <button type="button" class="secondary-btn" (click)="copyTlv()">
+                <svg lucideCopy [size]="14"></svg> نسخ TLV
+              </button>
+            </div>
+            <textarea readonly rows="4" style="font-family: ui-monospace, monospace; font-size: 11px; direction: ltr; word-break: break-all">{{ qrBase64 }}</textarea>
+          </div>
+        </div>
+        <div class="summary stack">
+          @for (f of decodedTlv(); track f.tag) {
+            <div class="pair">
+              <span>Tag {{ f.tag }} · {{ f.labelAr }}</span>
+              <b><bdi>{{ f.value }}</bdi></b>
+            </div>
+          }
+        </div>
+        <button type="button" class="primary-full" (click)="downloadXml(d)">
+          <svg lucideFileCode2 [size]="16" style="margin-inline-end: 6px"></svg> تحميل UBL 2.1 XML
+        </button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'map' && mappingItem; as p) {
+    <app-sheet [centered]="true" [heading]="'ربط كود ضريبي · ' + p.sku" (closed)="close()">
+      <div class="stack">
+        <label>كود EGS / GS1<input [(ngModel)]="mappingCode" /></label>
+        <div class="field">
+          <span>نوع الضريبة</span>
+          <app-combobox label="نوع الضريبة" [options]="taxTypes()" [(ngModel)]="mappingTax" />
+        </div>
+        <button class="primary-full" (click)="saveMapping()">حفظ الربط الضريبي</button>
+      </div>
+    </app-sheet>
+  }
+</div>

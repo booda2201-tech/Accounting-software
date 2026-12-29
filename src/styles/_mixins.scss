@@ -1,0 +1,9 @@
+@mixin flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@mixin financial-text {
+  font-family: "IBM Plex Sans Arabic", "Cairo", sans-serif;
+  font-variant-numeric: tabular-nums;
+}

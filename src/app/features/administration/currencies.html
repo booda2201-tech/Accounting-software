@@ -1,0 +1,146 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button class="primary-btn" (click)="openFx()">
+        <svg lucideRefreshCw [size]="16"></svg> إعادة تقييم فروق العملة
+      </button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <article>
+      <span>العملة الأساسية للدفاتر</span>
+      <strong>{{ pack().currencyCode }} · {{ pack().currencySymbolAr }}</strong>
+      <small>{{ pack().currencyNameAr }} (Base Currency)</small>
+    </article>
+    <article>
+      <span>العملات النشطة</span>
+      <strong>{{ book().currencies.length }}</strong>
+      <small>تحويل آلي عند الترحيل</small>
+    </article>
+    <article>
+      <span>قيود فروق التقييم</span>
+      <strong>{{ fxCount() }}</strong>
+      <small>حساب فروق تقييم عملة (4202)</small>
+    </article>
+    <article>
+      <span>صافي فروق العملة</span>
+      <strong [class.green]="fxBalance() >= 0" [class.red]="fxBalance() < 0">{{ fxBalance() | mizanMoney }}</strong>
+      <small>{{ fxBalance() >= 0 ? 'أرباح فروق عملة' : 'خسائر فروق عملة' }}</small>
+    </article>
+  </div>
+
+  <section class="panel">
+    <div class="section-title">
+      <h2>أسعار الصرف المعتمدة وتاريخ التحديث</h2>
+      <small>تُستخدم تلقائياً في الفواتير والسندات</small>
+    </div>
+    <table class="responsive">
+      <thead>
+        <tr>
+          <th>العملة</th>
+          <th>الرمز</th>
+          <th>السعر الحالي ({{ symbol() }})</th>
+          <th>آخر تحديث</th>
+          <th>سجل الأسعار الأخيرة</th>
+          <th class="actions-col">إجراءات</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (c of book().currencies; track c.code) {
+          <tr>
+            <td data-label="العملة">
+              <b>{{ c.name }}</b>
+              @if (c.isBase) {
+                <small>العملة الأساسية</small>
+              }
+            </td>
+            <td data-label="الرمز" class="gold"><bdi>{{ c.code }} ({{ c.symbol }})</bdi></td>
+            <td data-label="السعر الحالي"><b>{{ c.rate | mizanMoney }}</b></td>
+            <td data-label="آخر تحديث" class="numeric">{{ c.updatedAt }}</td>
+            <td data-label="سجل الأسعار">
+              <div class="button-row" style="gap: 6px">
+                @for (h of c.history.slice(-3); track h.date + h.rate) {
+                  <span class="badge info" style="font-size: 11px; padding: 3px 9px">
+                    <bdi>{{ h.date }}: {{ h.rate }}</bdi>
+                  </span>
+                }
+              </div>
+            </td>
+            <td data-label="إجراءات" class="actions-col">
+              <div class="row-cell">
+                @if (!c.isBase) {
+                  <button
+                    type="button"
+                    class="icon-action"
+                    title="تعديل السعر"
+                    aria-label="تعديل السعر"
+                    (click)="openRate(c)"
+                  >
+                    <svg lucidePencil [size]="15"></svg>
+                  </button>
+                } @else {
+                  <span class="badge">ثابت</span>
+                }
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  @if (modal() === 'rate') {
+    <app-sheet [centered]="true" [heading]="'تحديث سعر صرف · ' + rateEdit.name" (closed)="close()">
+      <div class="stack">
+        <label>السعر الجديد (1 {{ rateEdit.code }} بـ {{ pack().currencyNameAr }})<input type="number" [step]="moneyStep()" min="0.001" [(ngModel)]="rateEdit.rate" /></label>
+        <button class="primary-full" (click)="saveRate()">حفظ وتحديث السعر</button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'fx') {
+    <app-sheet heading="حاسبة إعادة تقييم فروق العملة" (closed)="close()">
+      <div class="stack">
+        <div class="columns">
+          <div class="field">
+            <span>العملة الأجنبية</span>
+            <app-combobox
+              label="العملة"
+              [options]="foreignOptions()"
+              [ngModel]="fxForm.code"
+              (ngModelChange)="syncFxRate($event)"
+            />
+          </div>
+          <div class="field">
+            <span>الحساب المراد تقييمه</span>
+            <app-combobox label="الحساب" [options]="revalAccountOptions()" [(ngModel)]="fxForm.targetAccountId" />
+          </div>
+        </div>
+        <label>الرصيد بالعملة الأجنبية ({{ fxForm.code }})<input type="number" step="0.01" [(ngModel)]="fxForm.foreignBalance" /></label>
+        <div class="columns">
+          <label>سعر الصرف السابق ({{ symbol() }})<input type="number" [step]="moneyStep()" [(ngModel)]="fxForm.oldRate" /></label>
+          <label>سعر الصرف الحالي ({{ symbol() }})<input type="number" [step]="moneyStep()" [(ngModel)]="fxForm.newRate" /></label>
+        </div>
+        <div class="field">
+          <span>نوع الفروق</span>
+          <app-combobox label="نوع الفروق" [options]="kindOptions" [(ngModel)]="fxForm.kind" />
+        </div>
+        <label>ملاحظات<input [(ngModel)]="fxForm.notes" /></label>
+        <div class="summary">
+          <div class="pair">
+            <span>فروق إعادة التقييم ({{ symbol() }})</span>
+            <strong [class.green]="fxDiff() >= 0" [class.red]="fxDiff() < 0">{{ fxDiff() | mizanMoney }}</strong>
+          </div>
+          <small>يتم الترحيل تلقائياً مقابل حساب فروق تقييم عملة (4202)</small>
+        </div>
+        <button class="primary-full" (click)="postFx()">اعتماد وترحيل قيد فروق العملة</button>
+      </div>
+    </app-sheet>
+  }
+</div>

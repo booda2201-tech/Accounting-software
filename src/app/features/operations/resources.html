@@ -1,0 +1,306 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      @if (kind === 'stock') {
+        <button class="secondary-btn" (click)="openTransfer()">
+          <svg lucideArrowLeftRight [size]="15"></svg> تحويل مخزني
+        </button>
+        <button class="primary-btn" (click)="open('إذن إضافة')">+ إذن إضافة</button
+        ><button class="secondary-btn" (click)="open('إذن صرف')">إذن صرف</button>
+      } @else {
+        <button class="primary-btn" [disabled]="complete()" (click)="depreciate()">
+          {{ complete() ? 'تم ترحيل إهلاك الشهر ✓' : 'ترحيل إهلاك الشهر' }}
+        </button>
+      }
+    </div>
+  </div>
+  @if (kind === 'stock') {
+    <div class="stats">
+      <article>
+        <span>قيمة المخزون</span><strong>{{ value() | mizanMoney }}</strong
+        ><small>{{ pack().currencyNameAr }} بسعر التكلفة</small>
+      </article>
+      <article>
+        <span>الأصناف</span><strong>{{ products().length }}</strong
+        ><small>{{ warehouses().length }} مخازن</small>
+      </article>
+      <article>
+        <span>تحت حد الطلب</span><strong class="red">{{ low() }}</strong
+        ><small>تحتاج إلى إعادة توريد</small>
+      </article>
+      <article>
+        <span>قريبة من الانتهاء</span><strong class="gold">{{ nearExpiry() }}</strong
+        ><small>تشغيلات خلال 60 يوماً</small>
+      </article>
+    </div>
+    <div class="tabs">
+      <button [class.active]="invTab() === 'items'" (click)="invTab.set('items'); page.set(1)">الأصناف والأرصدة</button>
+      <button [class.active]="invTab() === 'transfers'" (click)="invTab.set('transfers'); page.set(1)">التحويلات المخزنية ({{ book().transfers.length }})</button>
+      <button [class.active]="invTab() === 'stocktake'" (click)="invTab.set('stocktake'); page.set(1)">الجرد والتسوية المخزنية</button>
+    </div>
+    @if (invTab() === 'items') {
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="اسم الصنف أو SKU أو التشغيلة"
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+        <div class="button-row" style="gap: 10px">
+          <div class="tabs">
+            @for (s of stockStatusFilters; track s) {
+              <button [class.active]="stockStatus() === s" (click)="stockStatus.set(s); page.set(1)">{{ s }}</button>
+            }
+          </div>
+          <app-combobox compact label="المخزن" [options]="all(warehouses())" [ngModel]="filter()" (ngModelChange)="setFilter($event)" />
+        </div>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>رمز الصنف</th>
+            <th>الصنف والتشغيلة</th>
+            <th>المخزن</th>
+            <th>رصيد الوحدات</th>
+            <th>التكلفة</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of pagedProducts(); track p.sku) {
+            <tr>
+              <td data-label="رمز الصنف">
+                <bdi>{{ p.sku }}</bdi>
+              </td>
+              <td data-label="الصنف">
+                {{ p.name }}
+                @if (p.batchNo) {
+                  <small [class.gold]="isNearExpiry(p.expiryDate)">
+                    دفعة <bdi>{{ p.batchNo }}</bdi> · انتهاء {{ p.expiryDate }}
+                    @if (isNearExpiry(p.expiryDate)) {
+                      (قريب الانتهاء)
+                    }
+                  </small>
+                }
+              </td>
+              <td data-label="المخزن">{{ p.warehouse }}</td>
+              <td data-label="رصيد الوحدات">
+                {{ p.qty }}
+                <div class="track">
+                  <i
+                    [class.low]="p.qty <= p.minimum"
+                    [style.width.%]="(100 * p.qty) / (p.minimum * 6)"
+                  ></i>
+                </div>
+              </td>
+              <td data-label="التكلفة">{{ p.price | mizanMoney }}</td>
+              <td data-label="الحالة">
+                <span [class.warn]="p.qty <= p.minimum" [class.amber]="p.qty > p.minimum && isNearExpiry(p.expiryDate)" class="badge">{{
+                  p.qty <= p.minimum ? 'مخزون منخفض' : isNearExpiry(p.expiryDate) ? 'قريب الانتهاء' : 'متوفر'
+                }}</span>
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell stock-actions">
+                  <button type="button" class="pill-add" (click)="open('إذن إضافة', p)">
+                    + إضافة
+                  </button>
+                  <button type="button" class="pill-out" (click)="open('إذن صرف', p)">
+                    - صرف
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="hint">لا توجد أصناف مطابقة للبحث أو التصفية</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="products().length" [page]="page()" (pageChange)="page.set($event)" label="صنف" />
+    </section>
+    }
+    @if (invTab() === 'transfers') {
+      <section class="panel">
+        <div class="section-title">
+          <h2>سجل التحويلات بين المخازن</h2>
+          <button type="button" class="primary-btn" (click)="openTransfer()">+ تحويل جديد</button>
+        </div>
+        <div class="tools">
+          <input
+            type="search"
+            placeholder="بحث برقم الإذن أو الصنف أو المخزن..."
+            [ngModel]="transferSearch()"
+            (ngModelChange)="transferSearch.set($event); page.set(1)"
+          />
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr><th>رقم الإذن</th><th>التاريخ</th><th>الصنف</th><th>من مخزن</th><th>إلى مخزن</th><th>الكمية</th><th>ملاحظات</th><th class="actions-col">إجراءات</th></tr>
+          </thead>
+          <tbody>
+            @for (tr of pagedTransfers(); track tr.id) {
+              <tr>
+                <td data-label="الرقم" class="gold"><bdi>{{ tr.number }}</bdi></td>
+                <td data-label="التاريخ" class="numeric">{{ tr.date }}</td>
+                <td data-label="الصنف">{{ tr.productName }}</td>
+                <td data-label="من">{{ tr.fromWarehouse }}</td>
+                <td data-label="إلى">{{ tr.toWarehouse }}</td>
+                <td data-label="الكمية"><b>{{ tr.qty }}</b></td>
+                <td data-label="ملاحظات">{{ tr.notes }}</td>
+                <td data-label="إجراءات" class="actions-col">
+                  <button type="button" class="icon-action" title="طباعة" (click)="print(tr.number)">
+                    <svg lucidePrinter [size]="15"></svg>
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="8" class="hint">لا توجد تحويلات مطابقة</td></tr>
+            }
+          </tbody>
+        </table>
+        <app-pager [total]="filteredTransfers().length" [page]="page()" (pageChange)="page.set($event)" label="تحويل" />
+      </section>
+    }
+    @if (invTab() === 'stocktake') {
+      <section class="panel">
+        <div class="section-title">
+          <div>
+            <h2>الجرد الفعلي والتسوية المخزنية</h2>
+            <small>قيمة الفرق الحالي: <b [class.green]="stocktakeVariance() > 0" [class.red]="stocktakeVariance() < 0">{{ stocktakeVariance() | mizanMoney }}</b></small>
+          </div>
+          <button type="button" class="primary-btn" (click)="submitStocktake()">
+            <svg lucideClipboardCheck [size]="16"></svg> اعتماد تسوية الجرد
+          </button>
+        </div>
+        <div class="tools">
+          <input
+            type="search"
+            placeholder="بحث بالكود أو اسم الصنف أو المخزن..."
+            [ngModel]="stocktakeSearch()"
+            (ngModelChange)="stocktakeSearch.set($event); page.set(1)"
+          />
+        </div>
+        <table class="responsive">
+          <thead>
+            <tr><th>الكود</th><th>الصنف</th><th>المخزن</th><th>رصيد النظام</th><th>الجرد الفعلي</th><th>الفرق</th><th>قيمة الفرق</th></tr>
+          </thead>
+          <tbody>
+            @for (p of pagedStocktake(); track p.sku) {
+              @let diff = actualQty(p) - p.qty;
+              <tr>
+                <td data-label="الكود" class="gold"><bdi>{{ p.sku }}</bdi></td>
+                <td data-label="الصنف">{{ p.name }}</td>
+                <td data-label="المخزن">{{ p.warehouse }}</td>
+                <td data-label="النظام" class="numeric">{{ p.qty }}</td>
+                <td data-label="الفعلي">
+                  <input type="number" min="0" style="width: 96px; height: 34px" [ngModel]="actualQty(p)" (ngModelChange)="setCount(p.sku, $event)" />
+                </td>
+                <td data-label="الفرق" [class.green]="diff > 0" [class.red]="diff < 0"><b>{{ diff > 0 ? '+' + diff : diff }}</b></td>
+                <td data-label="قيمة الفرق" [class.green]="diff > 0" [class.red]="diff < 0">{{ (diff * p.price) | mizanMoney }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="hint">لا توجد أصناف مطابقة</td></tr>
+            }
+          </tbody>
+        </table>
+        <app-pager [total]="filteredStocktake().length" [page]="page()" (pageChange)="page.set($event)" label="صنف" />
+      </section>
+    }
+    @if (modal() === 'transfer') {
+      <app-sheet heading="تحويل مخزني بين المستودعات" [centered]="true" (closed)="close()">
+        <div class="stack">
+          <div class="field">
+            <span>الصنف</span>
+            <app-combobox label="الصنف" [options]="skuOptions()" [(ngModel)]="transferForm.sku" />
+          </div>
+          <div class="columns">
+            <div class="field">
+              <span>إلى مخزن</span>
+              <app-combobox label="إلى مخزن" [options]="warehouseOptions()" [(ngModel)]="transferForm.toWarehouse" />
+            </div>
+            <label>الكمية<input type="number" min="1" [(ngModel)]="transferForm.qty" /></label>
+          </div>
+          <label>ملاحظات<input [(ngModel)]="transferForm.notes" placeholder="سبب التحويل" /></label>
+          <button class="primary-full" (click)="submitTransfer()">تنفيذ التحويل المخزني</button>
+        </div>
+      </app-sheet>
+    }
+    @if (modal() === 'إذن إضافة' || modal() === 'إذن صرف') {
+      <app-sheet [heading]="modal()" [centered]="true" (closed)="close()"
+        ><div class="stack">
+          <div class="field"><span>الصنف والمخزن</span><app-combobox label="الصنف والمخزن" [options]="skuOptions()" [(ngModel)]="sku" searchPlaceholder="ابحث بالصنف أو المخزن" /></div>
+          <label>الكمية<input type="number" min="1" [(ngModel)]="qty" /></label>
+          <small>تسوية مخزنية بسعر التكلفة · {{ t.date() }}</small
+          ><button class="primary-full" (click)="adjust()">تأكيد الإذن</button>
+        </div></app-sheet
+      >
+    }
+  } @else {
+    <div class="stats">
+      <article>
+        <span>تكلفة الاقتناء</span><strong>{{ cost() | mizanMoney }}</strong>
+      </article>
+      <article>
+        <span>مجمع الإهلاك</span><strong>{{ accumulated() | mizanMoney }}</strong>
+      </article>
+      <article>
+        <span>صافي القيمة الدفترية</span
+        ><strong class="green">{{ (cost() - accumulated()) | mizanMoney }}</strong>
+      </article>
+    </div>
+    <section class="panel">
+      <div class="section-title">
+        <h2>سجل الأصول · {{ t.selectedPeriod().name }}</h2>
+        <small>القسط الثابت الشهري · {{ sum(next()) | mizanMoney }}</small>
+      </div>
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث باسم الأصل أو تاريخ الشراء..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>الأصل</th>
+            <th>تاريخ الشراء</th>
+            <th>التكلفة</th>
+            <th>مجمع الإهلاك</th>
+            <th>القسط الشهري</th>
+            <th>القيمة الدفترية</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of pagedAssets(); track a.name) {
+            <tr>
+              <td data-label="الأصل">
+                {{ a.name }}<small>العمر الإنتاجي {{ a.months }} شهراً</small>
+              </td>
+              <td data-label="تاريخ الشراء">{{ a.date }}</td>
+              <td data-label="التكلفة">{{ a.cost | mizanMoney }}</td>
+              <td data-label="مجمع الإهلاك">
+                {{ a.accumulated | mizanMoney }}
+                <div class="track"><i [style.width.%]="(a.accumulated / a.cost) * 100"></i></div>
+              </td>
+              <td data-label="القسط الشهري">{{ assetDep(a) | mizanMoney }}</td>
+              <td data-label="القيمة الدفترية" class="green">
+                {{ (a.cost - a.accumulated) | mizanMoney }}
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="hint">لا توجد أصول مطابقة للبحث</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="filteredAssets().length" [page]="page()" (pageChange)="page.set($event)" label="أصل" />
+    </section>
+  }
+</div>

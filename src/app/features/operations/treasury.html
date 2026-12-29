@@ -1,0 +1,283 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      @for (type of types; track type) {
+        <button [class]="type === 'قبض' ? 'primary-btn' : 'secondary-btn'" (click)="open(type)">
+          {{ type === 'تحويل' ? 'تحويل داخلي' : 'سند ' + type }}
+        </button>
+      }
+    </div>
+  </div>
+  <div class="stats">
+    <article>
+      <span>إجمالي السيولة</span><strong>{{ total() | mizanMoney }}</strong
+      ><button class="link" (click)="reset()">عرض كل الحسابات</button>
+    </article>
+    @for (a of balances(); track a.id) {
+      <article [class.chosen]="source() === a.id">
+        <button class="account" (click)="source.set(a.id); tab.set('الحركات'); page.set(1)">
+          <span>{{ a.code }} · {{ a.name }}</span
+          ><strong>{{ a.balance | mizanMoney }}</strong
+          ><small
+            >{{ a.id === 'cash' ? 'نقدية متاحة' : 'حساب جاري' }}　{{
+              total() ? round((a.balance / total()) * 100) : 0
+            }}%</small
+          >
+          <div class="track"><i [style.width.%]="(100 * a.balance) / total()"></i></div>
+        </button>
+      </article>
+    }
+  </div>
+  <section class="panel">
+    <div class="section-title">
+      <div class="tabs">
+        @for (label of ['الحركات', 'متابعة الشيكات']; track label) {
+          <button [class.active]="tab() === label" (click)="tab.set(label); filter.set('الكل'); page.set(1)">
+            {{ label }}
+          </button>
+        }
+      </div>
+      <small>{{ company().name }}</small>
+    </div>
+    @if (tab() === 'الحركات') {
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث برقم السند أو البيان"
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        /><app-combobox compact label="نوع السند" [options]="all(types)" [ngModel]="filter()" (ngModelChange)="setFilter($event)" />
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>السند</th>
+            <th>التاريخ</th>
+            <th>نوع الحركة</th>
+            <th>الحساب</th>
+            <th>البيان</th>
+            <th>المبلغ</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (v of pagedVouchers(); track v.number) {
+            <tr>
+              <td data-label="السند">
+                <bdi>{{ v.number }}</bdi>
+              </td>
+              <td data-label="التاريخ">{{ v.date }}</td>
+              <td data-label="نوع الحركة">
+                <span
+                  class="badge"
+                  [class.warn]="v.type === 'صرف'"
+                  [class.info]="v.type === 'تحويل'"
+                  >{{ v.type }}</span
+                >
+              </td>
+              <td data-label="الحساب">
+                {{ v.account === 'cash' ? 'الصندوق' : primaryBankName() }}
+                {{ v.type === 'تحويل' ? (v.account === 'cash' ? '← ' + primaryBankName() : '← الصندوق') : '' }}
+              </td>
+              <td data-label="البيان">{{ v.description }}</td>
+              <td data-label="المبلغ">{{ v.amount | mizanMoney }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="hint">لا توجد نتائج مطابقة</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visible().length" [page]="page()" (pageChange)="page.set($event)" label="سند" />
+    } @else {
+      @if (dueSoonCheques().length) {
+        <div class="summary pair" style="margin: 14px 20px 0; border-color: var(--badge-amber-border); background: var(--badge-amber-bg)">
+          <div class="button-row">
+            <svg lucideAlertTriangle [size]="18" style="color: var(--badge-amber-ink)"></svg>
+            <b style="color: var(--badge-amber-ink)">تنبيه استحقاق: {{ dueSoonCheques().length }} شيكات تستحق خلال 7 أيام</b>
+          </div>
+          <small>{{ dueSoonCheques()[0].party }} · {{ dueSoonCheques()[0].due }}</small>
+        </div>
+      }
+      <div class="tools">
+        <div class="tabs">
+          <button [class.active]="chequeDir() === 'incoming'" (click)="chequeDir.set('incoming'); setFilter('الكل')">
+            شيكات واردة (أوراق قبض)
+          </button>
+          <button [class.active]="chequeDir() === 'outgoing'" (click)="chequeDir.set('outgoing'); setFilter('الكل')">
+            شيكات صادرة (أوراق دفع)
+          </button>
+        </div>
+        <div class="button-row">
+          <button type="button" class="pill-add" (click)="openCheque('incoming')">
+            <svg lucidePlus [size]="14"></svg> استلام شيك من عميل
+          </button>
+          <button type="button" class="btn-convert" (click)="openCheque('outgoing')">
+            <svg lucidePlus [size]="14"></svg> إصدار شيك لمورد
+          </button>
+        </div>
+      </div>
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث برقم الشيك أو الجهة أو البنك..."
+          [ngModel]="chequeSearch()"
+          (ngModelChange)="chequeSearch.set($event); page.set(1)"
+        />
+        <div class="tabs">
+          @for (f of chequeFilters(); track f) {
+            <button [class.active]="filter() === f" (click)="setFilter(f)">{{ f }}</button>
+          }
+        </div>
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>رقم الشيك</th>
+            <th>{{ chequeDir() === 'incoming' ? 'العميل' : 'المورد' }}</th>
+            <th>البنك</th>
+            <th>الاستحقاق</th>
+            <th>القيمة</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of pagedCheques(); track c.id) {
+            <tr>
+              <td data-label="رقم الشيك" class="gold"><bdi>{{ c.number }}</bdi></td>
+              <td data-label="الجهة">
+                {{ c.party }}
+                @if (c.endorsedTo) {
+                  <small class="gold">مُظهّر إلى: {{ c.endorsedTo }}</small>
+                }
+              </td>
+              <td data-label="البنك">{{ c.bankName }}</td>
+              <td data-label="الاستحقاق" class="numeric">{{ c.due }}</td>
+              <td data-label="القيمة"><b>{{ c.amount | mizanMoney }}</b></td>
+              <td data-label="الحالة">
+                <span
+                  class="badge"
+                  [class.info]="c.status === 'في الحافظة' || c.status === 'صادر'"
+                  [class.amber]="c.status === 'تحت التحصيل' || c.status === 'مُظهّر'"
+                  [class.warn]="c.status === 'مرتد'"
+                  >{{ c.status }}</span
+                >
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell stock-actions">
+                  @if (c.direction === 'incoming' && c.status === 'في الحافظة') {
+                    <button type="button" class="btn-convert" (click)="deposit(c)">إيداع للتحصيل</button>
+                    <button type="button" class="btn-statement" (click)="openEndorse(c)">
+                      <svg lucideArrowLeftRight [size]="13"></svg> تظهير
+                    </button>
+                  } @else if (c.direction === 'incoming' && c.status === 'تحت التحصيل') {
+                    <button type="button" class="pill-add" (click)="collect(c)">
+                      <svg lucideCheckCircle2 [size]="13"></svg> تأكيد التحصيل
+                    </button>
+                    <button type="button" class="pill-out" (click)="bounce(c)">ارتداد</button>
+                  } @else if (c.direction === 'outgoing' && c.status === 'صادر') {
+                    <button type="button" class="pill-add" (click)="clearOut(c)">صرف من البنك</button>
+                  } @else {
+                    <span class="muted" style="font-size: 12px">مغلق</span>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="hint">لا توجد شيكات مسجلة في هذا التصنيف</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="filteredCheques().length" [page]="page()" (pageChange)="page.set($event)" label="شيك" />
+    }
+  </section>
+  @if (modal() === 'receive-cheque' || modal() === 'issue-cheque') {
+    @let isIncoming = modal() === 'receive-cheque';
+    <app-sheet [centered]="true" [heading]="isIncoming ? 'استلام شيك من عميل (أوراق قبض)' : 'إصدار شيك لمورد (أوراق دفع)'" (closed)="close()">
+      <div class="stack">
+        <div class="columns">
+          <label>رقم الشيك<input [(ngModel)]="chequeForm.number" /></label>
+          <label>اسم البنك المسحوب عليه<input [(ngModel)]="chequeForm.bankName" /></label>
+        </div>
+        <div class="field">
+          <span>{{ isIncoming ? 'العميل' : 'المورد' }}</span>
+          <app-combobox
+            [label]="isIncoming ? 'العميل' : 'المورد'"
+            [options]="isIncoming ? customerOptions() : vendorOptions()"
+            [(ngModel)]="chequeForm.partyId"
+          />
+        </div>
+        <div class="columns">
+          <label>تاريخ الاستحقاق<input type="date" [(ngModel)]="chequeForm.due" /></label>
+          <label>القيمة ({{ symbol() }})<input type="number" min="0" [step]="moneyStep()" [(ngModel)]="chequeForm.amount" /></label>
+        </div>
+        <small>{{
+          isIncoming
+            ? 'القيد: مدين أوراق قبض (1203) / دائن العملاء (1201)'
+            : 'القيد: مدين الموردين (2101) / دائن أوراق دفع (2102)'
+        }}</small>
+        <button class="primary-full" (click)="saveCheque(isIncoming ? 'incoming' : 'outgoing')">
+          حفظ وترحيل القيد
+        </button>
+      </div>
+    </app-sheet>
+  }
+  @if (modal() === 'endorse' && selectedCheque; as ch) {
+    <app-sheet [centered]="true" [heading]="'تظهير الشيك ' + ch.number + ' لمورد'" (closed)="close()">
+      <div class="stack">
+        <div class="summary">
+          <div class="pair"><span>قيمة الشيك</span><strong class="gold">{{ ch.amount | mizanMoney }}</strong></div>
+          <div class="pair"><span>العميل الأصلي</span><b>{{ ch.party }}</b></div>
+        </div>
+        <div class="field">
+          <span>اختر المورد المظهر إليه</span>
+          <app-combobox label="المورد" [options]="vendorOptions()" [(ngModel)]="endorseVendorId" />
+        </div>
+        <small>القيد التلقائي: مدين الموردين (2101) / دائن أوراق قبض (1203)</small>
+        <button class="primary-full" (click)="confirmEndorse()">اعتماد التظهير وترحيل القيد</button>
+      </div>
+    </app-sheet>
+  }
+  @if (modal() === 'voucher') {
+    <app-sheet
+      [centered]="true"
+      [heading]="type === 'تحويل' ? 'تحويل داخلي' : 'سند ' + type"
+      (closed)="close()"
+      ><div class="stack">
+        <div class="field"><span>{{ type === 'تحويل' ? 'من حساب' : 'الحساب'
+          }}</span><app-combobox label="{{ type === 'تحويل' ? 'من حساب' : 'الحساب'
+          }}" [options]="balanceOptions()" [(ngModel)]="account" /></div>
+        <small>{{
+          type === 'تحويل'
+            ? 'إلى ' + (account === 'cash' ? primaryBankName() : 'الصندوق الرئيسي')
+            : type === 'قبض'
+              ? 'الحساب المقابل · إيرادات أخرى'
+              : 'الحساب المقابل · مصروفات تشغيل'
+        }}</small>
+        <div class="columns">
+          <div class="field">
+            <span>العملة</span>
+            <app-combobox label="العملة" [options]="currencyOptions()" [(ngModel)]="currency" />
+          </div>
+          <label>المبلغ ({{ currency }})<input type="number" [step]="moneyStep()" [(ngModel)]="amount" /></label>
+        </div>
+        @if (currency !== pack().currencyCode && amount > 0) {
+          <div class="summary" style="padding: 10px 12px">
+            <div class="pair">
+              <small>المعادل بـ {{ pack().currencyNameAr }} (1 {{ currency }} = {{ activeRate() }} {{ symbol() }})</small>
+              <b class="green">{{ convertedAmount() | mizanMoney }}</b>
+            </div>
+          </div>
+        }
+        <label>البيان<input [(ngModel)]="description" /></label>
+        <button class="primary-full" (click)="save()">حفظ وترحيل</button>
+      </div></app-sheet
+    >
+  }
+</div>

@@ -1,0 +1,242 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <button class="primary-btn" (click)="open()">
+      + {{ kind === 'centers' ? 'إضافة مركز تكلفة' : 'حساب فرعي جديد' }}
+    </button>
+  </div>
+  @if (kind === 'accounts') {
+    <div class="split tree-layout">
+      <section class="panel">
+        <div class="section-title">
+          <h2>دليل الحسابات</h2>
+          <div class="coa-head-actions">
+            <button type="button" class="coa-toggle-all" (click)="toggleAllGroups()">
+              {{ expanded().length >= 5 ? 'طي الكل' : 'توسيع الكل' }}
+            </button>
+            <span class="badge neutral">{{ t.accounts().length }} حساب</span>
+          </div>
+        </div>
+        <div class="coa-search">
+          <svg lucideSearch [size]="15" aria-hidden="true"></svg>
+          <input
+            type="search"
+            placeholder="بحث بالرمز أو اسم الحساب"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+          />
+        </div>
+        <div class="coa-groups">
+          @for (group of groups; track group; let i = $index) {
+            @let id = (i + 1).toString();
+            @let list = accounts(id);
+            @if (list.length) {
+              @let open = isGroupOpen(id);
+              <div class="coa-group" [class.is-open]="open">
+                <button
+                  type="button"
+                  class="coa-toggle"
+                  [class.open]="open"
+                  [class.has-active]="groupHasSelected(id)"
+                  [attr.aria-expanded]="open"
+                  (click)="toggle(id)"
+                >
+                  <span class="coa-ic" aria-hidden="true">
+                    @switch (id) {
+                      @case ('1') {
+                        <svg lucideLandmark [size]="16" strokeWidth="1.8"></svg>
+                      }
+                      @case ('2') {
+                        <svg lucideScale [size]="16" strokeWidth="1.8"></svg>
+                      }
+                      @case ('3') {
+                        <svg lucideShieldCheck [size]="16" strokeWidth="1.8"></svg>
+                      }
+                      @case ('4') {
+                        <svg lucideTrendingUp [size]="16" strokeWidth="1.8"></svg>
+                      }
+                      @default {
+                        <svg lucideReceipt [size]="16" strokeWidth="1.8"></svg>
+                      }
+                    }
+                  </span>
+                  <span class="coa-title">
+                    <span class="coa-num">{{ id }}</span>{{ group }}
+                  </span>
+                  <span class="coa-count">{{ list.length }}</span>
+                  <svg
+                    lucideChevronDown
+                    [size]="14"
+                    strokeWidth="2"
+                    class="coa-chevron"
+                    aria-hidden="true"
+                  ></svg>
+                </button>
+                <div class="coa-collapse" [class.open]="open">
+                  <div class="coa-items nested">
+                    @for (branch of branches(list); track branch.code) {
+                      @let bOpen = isBranchOpen(branch.code);
+                      <button
+                        type="button"
+                        class="coa-sub-toggle"
+                        [class.open]="bOpen"
+                        [attr.aria-expanded]="bOpen"
+                        (click)="fold(branch.code)"
+                      >
+                        <span class="coa-sub-code"><bdi>{{ branch.code }}</bdi></span>
+                        <span class="coa-sub-name">{{ branch.name }}</span>
+                        <span class="coa-sub-count">{{ branch.children.length }}</span>
+                        <svg
+                          lucideChevronDown
+                          [size]="13"
+                          strokeWidth="2"
+                          class="coa-chevron"
+                          aria-hidden="true"
+                        ></svg>
+                      </button>
+                      <div class="coa-collapse" [class.open]="bOpen">
+                        <div class="coa-items coa-sub-items">
+                          @for (a of branch.children; track a.id) {
+                            <button
+                              type="button"
+                              class="coa-leaf"
+                              [class.chosen]="selected().id === a.id"
+                              (click)="select(a)"
+                            >
+                              <span class="coa-code"><bdi>{{ a.code }}</bdi></span>
+                              <span class="coa-leaf-name">{{ a.name }}</span>
+                              <span class="coa-bal">{{ money(a.balance) }}</span>
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+          }
+        </div>
+      </section>
+      @for (a of [selected()]; track a.id) {
+        <section class="panel detail stack">
+          <div class="pair">
+            <span class="gold">{{ a.code }} · {{ groups[+a.code[0] - 1] }}</span
+            ><span class="badge" [class.neutral]="a.nature === 'credit'">{{
+              a.nature === 'debit' ? 'مدين' : 'دائن'
+            }}</span>
+          </div>
+          <h2>{{ a.name }}</h2>
+          <div class="summary">
+            <small>الرصيد الحالي ({{ currencyLabel() }})</small
+            ><strong class="figure">{{ a.balance | mizanMoney }}</strong>
+            <div class="pair">
+              <small>مدين　{{ money(a.debit) }}</small
+              ><small>دائن　{{ money(a.credit) }}</small>
+            </div>
+          </div>
+          <h2>آخر حركات الأستاذ</h2>
+          @for (m of movements(); track $index) {
+            <div class="pair row-item">
+              <div>
+                <b>{{ m.description }}</b
+                ><br /><small>{{ m.date }} · {{ m.number }}</small>
+              </div>
+              <b [class.green]="m.debit" [class.gold]="m.credit"
+                >{{ money(m.debit || m.credit) }} {{ m.debit ? 'مدين' : 'دائن' }}</b
+              >
+            </div>
+          } @empty {
+            <small>حساب جديد · لم يُرحّل إليه قيد بعد</small>
+          }
+        </section>
+      }
+    </div>
+  } @else {
+    @let total = centerTotal();
+    <div class="stats">
+      <article>
+        <span>إيرادات المراكز</span><strong>{{ total.revenue | mizanMoney }}</strong
+        ><small>{{ pack().currencyNameAr }}</small>
+      </article>
+      <article>
+        <span>المصروفات المباشرة</span><strong>{{ total.costs | mizanMoney }}</strong
+        ><small>{{ centers().length }} مراكز تكلفة</small>
+      </article>
+      <article>
+        <span>صافي الربح</span><strong class="green">{{ total.profit | mizanMoney }}</strong
+        ><small>هامش الربح {{ total.margin }}%</small>
+      </article>
+    </div>
+    <section class="panel">
+      <div class="section-title">
+        <h2>أداء الفروع والمشروعات</h2>
+        <small>تراكمي · السنة المالية 2026</small>
+      </div>
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث باسم مركز التكلفة..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+      </div>
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>مركز التكلفة</th>
+            <th>الإيرادات</th>
+            <th>المصروفات</th>
+            <th>صافي الربح</th>
+            <th>هامش الربح</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of pagedCenters(); track c.name) {
+            <tr>
+              <td data-label="مركز التكلفة">{{ c.name }}</td>
+              <td data-label="الإيرادات">{{ c.revenue | mizanMoney }}</td>
+              <td data-label="المصروفات">{{ c.costs | mizanMoney }}</td>
+              <td data-label="صافي الربح" [class.green]="c.profit > 0">{{ c.profit | mizanMoney }}</td>
+              <td data-label="هامش الربح">
+                {{ c.margin }}%
+                <div class="track">
+                  <i [class.low]="c.margin < 10" [style.width.%]="c.margin"></i>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5" class="hint">لا توجد مراكز تكلفة مطابقة للبحث</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="filteredCenters().length" [page]="page()" (pageChange)="page.set($event)" label="مركز" />
+    </section>
+  }
+  @if (modal()) {
+    <app-sheet
+      [centered]="kind === 'centers'"
+      [heading]="kind === 'centers' ? 'إضافة مركز تكلفة' : 'حساب فرعي جديد'"
+      (closed)="close()"
+    >
+      <div class="stack">
+        @if (kind === 'accounts') {
+          <div class="field"><span>الحساب الرئيسي</span><app-combobox label="الحساب الرئيسي" [options]="parentOptions()" [ngModel]="parent" (ngModelChange)="parent = $event; suggest()" /></div>
+          <label>رمز الحساب<input [(ngModel)]="code" inputmode="numeric" /></label>
+          <div class="field"><span>طبيعة الحساب</span><app-combobox label="طبيعة الحساب" [options]="natureOptions" [(ngModel)]="nature" /></div>
+        }
+        <label
+          >{{ kind === 'centers' ? 'اسم المركز' : 'اسم الحساب'
+          }}<input [(ngModel)]="name" placeholder="أدخل الاسم"
+        /></label>
+        <button class="primary-full" (click)="save()">
+          حفظ {{ kind === 'centers' ? 'المركز' : 'الحساب' }}
+        </button>
+      </div></app-sheet
+    >
+  }
+</div>

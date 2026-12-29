@@ -1,0 +1,295 @@
+<div class="workspace">
+  <div class="page-heading no-print">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="button-row" style="gap: 10px">
+      <app-combobox
+        compact
+        label="مستودع البيع"
+        [options]="sellableWarehouses()"
+        [ngModel]="warehouseId()"
+        (ngModelChange)="warehouseId.set($event)"
+      />
+      <span class="badge">{{ book().posReceipts.length }} إيصال صادر</span>
+    </div>
+  </div>
+
+  <div class="pos-layout no-print">
+    <section class="panel pos-catalog">
+      <div class="pos-search-bar">
+        <div class="pos-input-wrap">
+          <svg lucideSearch [size]="16"></svg>
+          <input
+            type="search"
+            placeholder="ابحث باسم الصنف أو الكود..."
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+          />
+        </div>
+        <div class="pos-input-wrap">
+          <svg lucideScanLine [size]="16"></svg>
+          <input
+            type="text"
+            placeholder="امسح الباركود + Enter"
+            [ngModel]="barcode()"
+            (ngModelChange)="barcode.set($event)"
+            (keydown.enter)="scanBarcode()"
+          />
+        </div>
+      </div>
+
+      <div class="pos-cat-row">
+        <div class="pos-cats" role="tablist" aria-label="تصنيفات الأصناف">
+          @for (c of categories(); track c) {
+            <button
+              type="button"
+              class="pos-cat-btn"
+              [class.active]="category() === c"
+              (click)="category.set(c)"
+            >
+              {{ c }}
+            </button>
+          }
+        </div>
+        <span class="pos-count">{{ visibleProducts().length }} صنف</span>
+      </div>
+
+      <div class="pos-grid">
+        @for (p of visibleProducts(); track p.sku) {
+          @let inCart = qtyInCart(p.name);
+          <button
+            type="button"
+            class="pos-card"
+            [class.in-cart]="inCart > 0"
+            (click)="addProduct(p)"
+          >
+            <div class="pos-card-top">
+              <span class="pos-sku"><bdi>{{ p.sku }}</bdi></span>
+              <span
+                class="pos-stock"
+                [class.low]="p.qty <= p.minimum"
+                [title]="'المتوفر بالمخزن: ' + p.qty"
+              >
+                {{ p.qty }} متاح
+              </span>
+            </div>
+            <div class="pos-card-body">
+              <span class="pos-name">{{ p.name }}</span>
+              <span class="pos-cat-label">{{ p.category || 'عام' }}</span>
+            </div>
+            <div class="pos-card-foot">
+              <span class="pos-price">
+                {{ money(saleUnitPrice(p)) }} <small>{{ symbol() }}</small>
+              </span>
+              <span class="pos-add-dot" aria-hidden="true">
+                @if (inCart > 0) {
+                  ×{{ inCart }}
+                } @else {
+                  <svg lucidePlus [size]="14"></svg>
+                }
+              </span>
+            </div>
+          </button>
+        } @empty {
+          <div class="pos-empty-grid">لا توجد أصناف مطابقة للبحث أو التصنيف الحالي.</div>
+        }
+      </div>
+    </section>
+
+    <aside class="panel pos-cart">
+      <div class="pos-cart-head">
+        <div class="pos-cart-title">
+          <span class="pos-cart-icon">
+            <svg lucideShoppingCart [size]="17"></svg>
+          </span>
+          <div>
+            <h2>سلة البيع</h2>
+            <small>{{ cartCount() }} قطعة · {{ cart().length }} صنف</small>
+          </div>
+        </div>
+        @if (cart().length) {
+          <button type="button" class="icon-action danger" title="تفريغ السلة" (click)="clearCart()">
+            <svg lucideTrash2 [size]="15"></svg>
+          </button>
+        }
+      </div>
+
+      <div class="pos-cart-list">
+        @for (it of cart(); track it.name; let i = $index) {
+          <div class="pos-cart-item">
+            <div class="pos-item-top">
+              <b>{{ it.name }}</b>
+              <span class="pos-item-total">{{ (it.qty * it.price) | mizanMoney }}</span>
+            </div>
+            <div class="pos-item-bottom">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+                <small>{{ it.price | mizanMoney }} / {{ it.uom || 'وحدة' }}</small>
+                @if (productForItem(it)?.secondaryUom) {
+                  <button
+                    type="button"
+                    class="pos-cat-btn"
+                    style="height: 22px; padding: 0 8px; font-size: 11px"
+                    (click)="toggleItemUom(i)"
+                    title="تبديل الوحدة"
+                  >
+                    {{ (it.uomFactor ?? 1) > 1 ? '×' + it.uomFactor + ' تبديل' : 'تحويل لـ ' + productForItem(it)?.secondaryUom }}
+                  </button>
+                }
+              </div>
+              <div class="pos-stepper">
+                <button
+                  type="button"
+                  class="pos-step-btn minus"
+                  aria-label="إنقاص الكمية"
+                  (click)="changeQty(i, -1)"
+                >
+                  <svg lucideMinus [size]="13"></svg>
+                </button>
+                <span class="pos-step-qty">{{ it.qty }}</span>
+                <button
+                  type="button"
+                  class="pos-step-btn plus"
+                  aria-label="زيادة الكمية"
+                  (click)="changeQty(i, 1)"
+                >
+                  <svg lucidePlus [size]="13"></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        } @empty {
+          <div class="pos-empty">
+            <span class="pos-empty-icon">
+              <svg lucideShoppingCart [size]="20"></svg>
+            </span>
+            <strong>السلة فارغة حالياً</strong>
+            <small>انقر على أي صنف أو امسح الباركود لإضافته فوراً</small>
+          </div>
+        }
+      </div>
+
+      <div class="pos-discount-row">
+        <label for="pos-discount">خصم مباشر</label>
+        <div class="pos-discount-input">
+          <input
+            id="pos-discount"
+            type="number"
+            min="0"
+            class="numeric"
+            [ngModel]="discount()"
+            (ngModelChange)="discount.set(+$event || 0)"
+          />
+          <span>{{ symbol() }}</span>
+        </div>
+      </div>
+
+      <div class="pos-methods" role="group" aria-label="طريقة الدفع">
+        @for (pm of paymentMethods; track pm.id) {
+          <button
+            type="button"
+            class="pos-method-btn"
+            [class.active]="paymentMethod() === pm.id"
+            (click)="paymentMethod.set(pm.id)"
+          >
+            @if (pm.id === 'كاش') {
+              <svg lucideBanknote [size]="15"></svg>
+            } @else if (pm.id === 'فيزا') {
+              <svg lucideCreditCard [size]="15"></svg>
+            } @else {
+              <svg lucideSmartphone [size]="15"></svg>
+            }
+            <span>{{ pm.label }}</span>
+          </button>
+        }
+      </div>
+
+      <div class="pos-totals">
+        <div class="pos-tot-row">
+          <span>الصافي قبل الضريبة</span>
+          <b>{{ subtotal() | mizanMoney }}</b>
+        </div>
+        @if ((discount() || 0) > 0) {
+          <div class="pos-tot-row discount">
+            <span>الخصم المباشر</span>
+            <b>−{{ (discount() || 0) | mizanMoney }}</b>
+          </div>
+        }
+        <div class="pos-tot-row">
+          <span>ضريبة القيمة المضافة {{ vatRate() }}%</span>
+          <b>{{ vat() | mizanMoney }}</b>
+        </div>
+        <div class="pos-tot-row grand">
+          <b>الإجمالي المستحق</b>
+          <strong>{{ total() | mizanMoney }}</strong>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="primary-full pos-checkout-btn"
+        [disabled]="!cart().length"
+        (click)="checkout()"
+      >
+        <svg lucideReceipt [size]="17"></svg>
+        <span>
+          @if (cart().length) {
+            إصدار إيصال فوري · {{ total() | mizanMoney }}
+          } @else {
+            إصدار إيصال فوري
+          }
+        </span>
+      </button>
+    </aside>
+  </div>
+
+  @if (modal() === 'receipt' && lastReceipt(); as r) {
+    <app-sheet [centered]="true" heading="إيصال نقطة بيع حراري (80mm)" (closed)="close()">
+      <div class="stack">
+        <div class="print-sheet thermal-receipt">
+          <div class="tr-head">
+            <h3>{{ company().name }}</h3>
+            <small>ضريبي: <bdi dir="ltr">{{ company().taxId }}</bdi></small>
+            <small>{{ r.number }} · {{ r.date }}</small>
+          </div>
+          @for (it of r.items; track $index) {
+            <div class="tr-row">
+              <span>{{ it.name }} × {{ it.qty }}</span>
+              <b>{{ money(it.qty * it.price) }}</b>
+            </div>
+          }
+          @if (r.discount > 0) {
+            <div class="tr-row"><span>الخصم</span><b>-{{ money(r.discount) }}</b></div>
+          }
+          <div class="tr-row"><span>ضريبة {{ vatRate() }}%</span><b>{{ r.vat | mizanMoney:false }}</b></div>
+          <div class="tr-row total"><span>الإجمالي</span><b>{{ r.total | mizanMoney }}</b></div>
+          <div class="tr-row"><span>طريقة الدفع</span><b>{{ r.paymentMethod }}</b></div>
+          @if (pack().eInvoicingProvider !== 'NONE') {
+            <div class="tr-qr">
+              <svg viewBox="0 0 21 21" shape-rendering="crispEdges">
+                <rect width="21" height="21" fill="#fff" />
+                @for (c of qrCells(r); track $index) {
+                  <rect [attr.x]="c.x" [attr.y]="c.y" width="1" height="1" fill="#0f172a" />
+                }
+              </svg>
+            </div>
+          }
+          <small style="display: block; text-align: center; color: #475569">
+            @if (pack().eInvoicingProvider === 'ZATCA') {
+              فاتورة ضريبية مبسطة · ZATCA Phase 2 · شكراً لتعاملكم
+            } @else if (pack().eInvoicingProvider === 'ETA') {
+              إيصال B2C معتمد للربط مع ETA · شكراً لتعاملكم
+            } @else {
+              إيصال تجاري · Commercial Receipt · شكراً لتعاملكم
+            }
+          </small>
+        </div>
+        <button type="button" class="primary-full no-print" (click)="print(r.number)">
+          <svg lucidePrinter [size]="16"></svg> طباعة الإيصال (80mm)
+        </button>
+      </div>
+    </app-sheet>
+  }
+</div>
