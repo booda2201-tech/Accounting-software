@@ -100,16 +100,20 @@
         }
 
         @if (step() === 3) {
-          <div class="templates">
-            <button type="button" [class.selected]="sector === 'trading'" (click)="sector = 'trading'">
-              <b>تجاري</b><span>مخزون ومبيعات ومشتريات</span>
-            </button>
-            <button type="button" [class.selected]="sector === 'services'" (click)="sector = 'services'">
-              <b>خدمي وهندسي</b><span>مشروعات وتكاليف مباشرة</span>
-            </button>
-            <button type="button" [class.selected]="sector === 'medical'" (click)="sector = 'medical'">
-              <b>طبي وتوريدات</b><span>مراكز تكلفة ومستلزمات</span>
-            </button>
+          <div style="display: grid; gap: 10px">
+            <span style="font-size: 12px; color: var(--text-muted)">حزمة النشاط التجاري (Industry Pack)</span>
+            <div class="templates">
+              @for (ip of industryPacks; track ip.id) {
+                <button
+                  type="button"
+                  [class.selected]="selectedIndustry() === ip.id"
+                  (click)="selectIndustry(ip.id)"
+                >
+                  <b>{{ ip.nameAr }}</b>
+                  <span>{{ ip.descriptionAr }}</span>
+                </button>
+              }
+            </div>
           </div>
         }
 

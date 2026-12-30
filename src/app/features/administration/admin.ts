@@ -1,13 +1,60 @@
 import { Component, computed, signal } from '@angular/core';
-import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
+import {
+  LucideBookOpenText,
+  LucideChevronLeft,
+  LucideChevronRight,
+  LucideHardDrive,
+  LucideLandmark,
+  LucideMonitor,
+  LucidePackage,
+  LucideQrCode,
+  LucideReceiptText,
+  LucideRepeat,
+  LucideShieldCheck,
+  LucideShoppingBag,
+  LucideSlidersHorizontal,
+  LucideSparkles,
+  LucideStore,
+  LucideTarget,
+  LucideUsers,
+  LucideWrench,
+} from '@lucide/angular';
 import { Workspace, ui } from '../../shared/workspace';
 import { roles, modules } from '../../core/services/demo-data';
 import { ModuleKey, Tenant } from '../../core/models/accounting.models';
 import { COUNTRY_PACK_LIST, CountryCode, getCountryPack } from '../../core/models/localization.models';
+import {
+  INDUSTRY_PACK_LIST,
+  IndustryPackId,
+  getIndustryPack,
+} from '../../core/models/industry-pack.models';
+import { income, ledger, round, sum } from '../../core/services/ledger';
+import { formatMoney } from '../../core/utils/money.util';
 
 @Component({
-  imports: [...ui, LucideChevronLeft, LucideChevronRight],
+  imports: [
+    ...ui,
+    LucideBookOpenText,
+    LucideChevronLeft,
+    LucideChevronRight,
+    LucideHardDrive,
+    LucideLandmark,
+    LucideMonitor,
+    LucidePackage,
+    LucideQrCode,
+    LucideReceiptText,
+    LucideRepeat,
+    LucideShieldCheck,
+    LucideShoppingBag,
+    LucideSlidersHorizontal,
+    LucideSparkles,
+    LucideStore,
+    LucideTarget,
+    LucideUsers,
+    LucideWrench,
+  ],
   templateUrl: './admin.html',
+  styleUrl: './admin.scss',
 })
 export class Administration extends Workspace {
   roles = roles;
@@ -22,6 +69,11 @@ export class Administration extends Workspace {
     name: `${p.countryNameAr} (${p.currencyCode} · ${p.currencyDecimals} منازل)`,
     hint: `ضريبة ${p.defaultVatRate}% · ${p.eInvoicingProvider}`,
   }));
+  industryOptions = INDUSTRY_PACK_LIST.map((p) => ({
+    id: p.id,
+    name: p.nameAr,
+    hint: p.nameEn,
+  }));
   permissions = ['القيود', 'الفواتير', 'التقارير', 'المخزون', 'الإعدادات'];
   labels: Record<ModuleKey, string> = {
     accounting: 'المحاسبة',
@@ -35,22 +87,165 @@ export class Administration extends Workspace {
     payroll: 'المرتبات والسلف',
     aiCopilot: 'المساعد الذكي AI',
     pos: 'نقاط البيع POS',
+    serviceDesk: 'مكتب الخدمة وأوامر الشغل',
+    shifts: 'ورديات الكاشير (Z-Report)',
   };
   keys = (Object.keys(modules) as ModuleKey[]).filter((k) => k !== 'eInvoicing');
+  readonly moduleGroups: ReadonlyArray<{
+    title: string;
+    items: ReadonlyArray<{ key: ModuleKey; label: string; desc: string }>;
+  }> = [
+    {
+      title: 'الأساسيات المالية والضرائب',
+      items: [
+        { key: 'accounting', label: 'المحاسبة', desc: 'شجرة الحسابات والقيود وميزان المراجعة' },
+        { key: 'costCenters', label: 'مراكز التكلفة', desc: 'تتبع الربحية حسب الفروع والمشاريع' },
+        { key: 'sales', label: 'المبيعات', desc: 'فواتير المبيعات وعروض الأسعار والعملاء' },
+        { key: 'purchases', label: 'المشتريات', desc: 'أوامر الشراء وفواتير الموردين والمرتجعات' },
+        { key: 'treasury', label: 'الخزينة', desc: 'الخزائن والبنوك والشيكات والتسوية البنكية' },
+        {
+          key: 'eInvoicing',
+          label: 'الفوترة الإلكترونية والامتثال',
+          desc: 'الربط الضريبي ETA / ZATCA والامتثال',
+        },
+      ],
+    },
+    {
+      title: 'المخزون والأصول والموارد',
+      items: [
+        { key: 'inventory', label: 'المخزون', desc: 'المستودعات والتحويلات والجرد والتشغيلات' },
+        { key: 'fixedAssets', label: 'الأصول الثابتة', desc: 'سجل الأصول الثابتة والإهلاك الشهري' },
+        { key: 'payroll', label: 'المرتبات والسلف', desc: 'شؤون الموظفين والسلف ومسير الرواتب' },
+      ],
+    },
+    {
+      title: 'القطاعات المتقدمة والذكاء',
+      items: [
+        { key: 'pos', label: 'نقاط البيع POS', desc: 'نقاط البيع السريعة وإيصالات 80mm' },
+        { key: 'shifts', label: 'ورديات الكاشير (Z-Report)', desc: 'فتح وإغلاق الورديات وتقرير Z-Report' },
+        {
+          key: 'serviceDesk',
+          label: 'مكتب الخدمة وأوامر الشغل',
+          desc: 'أوامر الشغل والصيانة والباقات والاشتراكات',
+        },
+        { key: 'aiCopilot', label: 'المساعد الذكي AI', desc: 'المساعد المالي الذكي ومسح الفواتير OCR' },
+      ],
+    },
+  ];
   draft: Tenant = { ...this.company() };
   name = '';
   email = '';
   role = roles[1];
   type: Tenant['type'] = 'trading';
+  industryPackId: IndustryPackId = 'enterprise_trading';
   plan: Tenant['plan'] = 'أعمال';
   countryCode: CountryCode = 'EG';
+
+  industryLabel = (id?: IndustryPackId) => getIndustryPack(id).nameAr;
+  activeModulesCount = (c: Tenant) => Object.values(c.modules).filter(Boolean).length;
+  readonly groupOverview = computed(() =>
+    this.t.tenants().map((c) => {
+      const b = this.t.bookFor(c.id);
+      const dec = c.countryPack.currencyDecimals;
+      const rows = b ? ledger(b.accounts, b.entries, '', '9999', '', dec) : [];
+      const pnl = income(rows, dec);
+      const cash = sum(
+        rows.filter((a) => a.id === 'cash' || a.id === 'bank' || a.id === 'bank2').map((a) => a.balance),
+        dec,
+      );
+      const openWo = b ? (b.workOrders ?? []).filter((w) => w.status !== 'تم الفوترة').length : 0;
+      const openShifts = b ? (b.posShifts ?? []).filter((s) => s.status === 'open').length : 0;
+      return { tenant: c, revenue: pnl.revenue, profit: pnl.profit, cash, openWo, openShifts };
+    }),
+  );
+  readonly totalGroupAlerts = computed(() =>
+    this.groupOverview().reduce((acc, g) => acc + g.openWo + g.openShifts, 0),
+  );
+  readonly totalActiveSectors = computed(
+    () => new Set(this.t.tenants().map((c) => c.industryPack ?? 'enterprise_trading')).size,
+  );
+  readonly totalGroupRevenueUnits = computed(() =>
+    round(this.groupOverview().reduce((acc, g) => acc + g.revenue, 0), 2),
+  );
+  readonly countryFilters = ['الكل', 'EG', 'SA', 'KW'] as const;
+  readonly superCountryFilter = signal<string>('الكل');
+  readonly editingTenantId = signal<string | null>(null);
+  readonly editingTenant = computed(
+    () => this.t.tenants().find((x) => x.id === this.editingTenantId()) ?? null,
+  );
+  readonly filteredGroupOverview = computed(() =>
+    this.groupOverview().filter(
+      (r) =>
+        (this.superCountryFilter() === 'الكل' ||
+          r.tenant.countryPack.countryCode === this.superCountryFilter()) &&
+        this.matches(
+          r.tenant.name,
+          r.tenant.countryPack.countryCode,
+          r.tenant.countryPack.countryNameAr,
+          r.tenant.countryPack.currencyCode,
+          this.industryLabel(r.tenant.industryPack),
+          r.tenant.plan,
+        ),
+    ),
+  );
+  readonly pagedGroupOverview = computed(() => this.paginate(this.filteredGroupOverview()));
   readonly actionFilter = signal('الكل');
   readonly actionTabs = ['الكل', 'عمليات مالية', 'فتح صفحة', 'معاينة وتقارير'];
+
+  setSuperCountry(code: string) {
+    this.superCountryFilter.set(code);
+    this.page.set(1);
+  }
+  countryCount(code: string): number {
+    if (code === 'الكل') return this.t.tenants().length;
+    return this.t.tenants().filter((c) => c.countryPack.countryCode === code).length;
+  }
+  tenantInitials(name: string): string {
+    const skip = new Set(['شركة', 'مجموعة', 'مركز', 'كافيه', 'ومطعم']);
+    const words = name
+      .trim()
+      .split(/\s+/)
+      .filter((w) => !skip.has(w));
+    const source = words.length ? words : name.trim().split(/\s+/);
+    if (source.length >= 2) {
+      return (source[0][0] ?? '') + (source[1][0] ?? '');
+    }
+    return (source[0] ?? 'م').slice(0, 2);
+  }
+  profitMargin(revenue: number, profit: number): number {
+    return revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
+  }
+  groupActiveCount(c: Tenant, items: ReadonlyArray<{ key: ModuleKey }>): number {
+    return items.filter((item) => c.modules[item.key]).length;
+  }
+  tenantMoney(v: number, tenant: Tenant) {
+    return formatMoney(v, tenant.countryPack, { showSymbol: true, lang: this.i18n.lang() });
+  }
+  openModules(c: Tenant) {
+    this.editingTenantId.set(c.id);
+    this.modal.set('modules');
+  }
+  applyPresetModules(c: Tenant) {
+    const preset = getIndustryPack(c.industryPack).defaultModules;
+    this.t.updateTenant(
+      { ...c, modules: { ...preset } },
+      'تطبيق وحدات حزمة ' + this.industryLabel(c.industryPack),
+    );
+  }
+  enableAllModules(c: Tenant) {
+    const allOn = Object.keys(c.modules).reduce(
+      (acc, k) => ({ ...acc, [k]: true }),
+      {} as Record<ModuleKey, boolean>,
+    );
+    this.t.updateTenant({ ...c, modules: allOn }, 'تفعيل جميع الوحدات');
+  }
 
   override reset() {
     super.reset();
     this.draft = { ...this.company() };
     this.actionFilter.set('الكل');
+    this.superCountryFilter.set('الكل');
+    this.editingTenantId.set(null);
     this.page.set(1);
   }
   open() {
@@ -80,18 +275,15 @@ export class Administration extends Workspace {
       );
     } else {
       const pack = getCountryPack(this.countryCode);
+      const ind = getIndustryPack(this.industryPackId);
       this.t.addTenant({
         id: crypto.randomUUID(),
         name: this.name,
-        type: this.type,
+        type: ind.defaultSector,
+        industryPack: ind.id,
         plan: this.plan,
         active: true,
-        color:
-          pack.countryCode === 'SA'
-            ? '#10B981'
-            : pack.countryCode === 'KW'
-              ? '#38BDF8'
-              : '#E5B94C',
+        color: ind.color,
         currency: pack.currencyCode,
         countryPack: pack,
         taxId:
@@ -101,7 +293,7 @@ export class Administration extends Workspace {
               ? 'KW-CL-2026-00100'
               : '400-100-200',
         address: pack.countryNameAr,
-        modules: { ...modules },
+        modules: { ...ind.defaultModules },
       });
     }
     this.reset();

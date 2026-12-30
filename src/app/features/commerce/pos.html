@@ -17,6 +17,40 @@
     </div>
   </div>
 
+  @if (company().modules.shifts) {
+    <div class="panel no-print" style="padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      @if (activeShift(); as sh) {
+        <div class="button-row" style="gap: 10px">
+          <span class="badge"><svg lucideClock [size]="12"></svg> وردية مفتوحة · <bdi>{{ sh.number }}</bdi></span>
+          <small>الكاشير: <b>{{ sh.cashier }}</b></small>
+          <small>بداية: <bdi>{{ sh.openedAt }}</bdi></small>
+          <small>النقدية المتوقعة بالدرج: <b class="gold">{{ sh.expectedCash | mizanMoney }}</b></small>
+        </div>
+        <div class="button-row" style="gap: 8px">
+          <button type="button" class="secondary-btn" (click)="openShiftHistory()">
+            <svg lucideHistory [size]="15"></svg> سجل الورديات ({{ book().posShifts.length }})
+          </button>
+          <button type="button" class="primary-btn" (click)="openCloseShiftModal()">
+            <svg lucideLock [size]="15"></svg> إغلاق الوردية (Z-Report)
+          </button>
+        </div>
+      } @else {
+        <div class="button-row" style="gap: 10px">
+          <span class="badge amber">لا توجد وردية مفتوحة حالياً</span>
+          <small>افتح وردية كاشير لتتبع الدرج وإصدار تقرير الإغلاق اليومي (Z-Report)</small>
+        </div>
+        <div class="button-row" style="gap: 8px">
+          <button type="button" class="secondary-btn" (click)="openShiftHistory()">
+            <svg lucideHistory [size]="15"></svg> سجل الورديات ({{ book().posShifts.length }})
+          </button>
+          <button type="button" class="primary-btn" (click)="openShiftModal()">
+            <svg lucideClock [size]="15"></svg> فتح وردية جديدة
+          </button>
+        </div>
+      }
+    </div>
+  }
+
   <div class="pos-layout no-print">
     <section class="panel pos-catalog">
       <div class="pos-search-bar">
@@ -68,13 +102,17 @@
           >
             <div class="pos-card-top">
               <span class="pos-sku"><bdi>{{ p.sku }}</bdi></span>
-              <span
-                class="pos-stock"
-                [class.low]="p.qty <= p.minimum"
-                [title]="'المتوفر بالمخزن: ' + p.qty"
-              >
-                {{ p.qty }} متاح
-              </span>
+              @if (itemTypeBadge(p); as tb) {
+                <span class="badge info" style="font-size: 10.5px; padding: 2px 7px">{{ tb }}</span>
+              } @else {
+                <span
+                  class="pos-stock"
+                  [class.low]="p.qty <= p.minimum"
+                  [title]="'المتوفر بالمخزن: ' + p.qty"
+                >
+                  {{ p.qty }} متاح
+                </span>
+              }
             </div>
             <div class="pos-card-body">
               <span class="pos-name">{{ p.name }}</span>
@@ -171,6 +209,35 @@
         }
       </div>
 
+      @if (isFnb()) {
+        <div class="pos-methods" role="group" aria-label="نمط الطلب">
+          @for (om of orderModes; track om.id) {
+            <button
+              type="button"
+              class="pos-method-btn"
+              [class.active]="orderMode() === om.id"
+              (click)="orderMode.set(om.id)"
+            >
+              <svg lucideUtensils [size]="14"></svg>
+              <span>{{ om.label }}</span>
+            </button>
+          }
+        </div>
+        @if (orderMode() === 'dine_in') {
+          <div class="pos-discount-row">
+            <label for="pos-table">رقم الطاولة</label>
+            <div class="pos-discount-input">
+              <input id="pos-table" type="text" [ngModel]="tableNumber()" (ngModelChange)="tableNumber.set($event)" />
+            </div>
+          </div>
+        } @else if (orderMode() === 'delivery') {
+          <div class="columns" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+            <label style="font-size: 12px">القناة / المندوب<input [ngModel]="deliveryChannel()" (ngModelChange)="deliveryChannel.set($event)" /></label>
+            <label style="font-size: 12px">رسوم التوصيل<input type="number" min="0" [ngModel]="deliveryFee()" (ngModelChange)="deliveryFee.set(+$event || 0)" /></label>
+          </div>
+        }
+      }
+
       <div class="pos-discount-row">
         <label for="pos-discount">خصم مباشر</label>
         <div class="pos-discount-input">
@@ -221,6 +288,12 @@
           <span>ضريبة القيمة المضافة {{ vatRate() }}%</span>
           <b>{{ vat() | mizanMoney }}</b>
         </div>
+        @if (appliedDeliveryFee() > 0) {
+          <div class="pos-tot-row">
+            <span>رسوم التوصيل</span>
+            <b>{{ appliedDeliveryFee() | mizanMoney }}</b>
+          </div>
+        }
         <div class="pos-tot-row grand">
           <b>الإجمالي المستحق</b>
           <strong>{{ total() | mizanMoney }}</strong>
@@ -246,49 +319,173 @@
   </div>
 
   @if (modal() === 'receipt' && lastReceipt(); as r) {
-    <app-sheet [centered]="true" heading="إيصال نقطة بيع حراري (80mm)" (closed)="close()">
+    <app-sheet [centered]="true" [heading]="kitchenMode() ? 'بون مطبخ / تحضير' : 'إيصال نقطة بيع حراري (80mm)'" (closed)="close()">
       <div class="stack">
         <div class="print-sheet thermal-receipt">
           <div class="tr-head">
-            <h3>{{ company().name }}</h3>
-            <small>ضريبي: <bdi dir="ltr">{{ company().taxId }}</bdi></small>
+            <h3>{{ kitchenMode() ? 'تذكرة تحضير مطبخ' : company().name }}</h3>
+            @if (!kitchenMode()) {
+              <small>ضريبي: <bdi dir="ltr">{{ company().taxId }}</bdi></small>
+            }
             <small>{{ r.number }} · {{ r.date }}</small>
+            @if (r.orderMode) {
+              <small>
+                <b>{{ r.orderMode === 'dine_in' ? 'صالة · طاولة ' + (r.tableNumber || '—') : r.orderMode === 'delivery' ? 'دليفري · ' + (r.deliveryChannel || '') : 'تيك أواي' }}</b>
+              </small>
+            }
           </div>
           @for (it of r.items; track $index) {
             <div class="tr-row">
               <span>{{ it.name }} × {{ it.qty }}</span>
-              <b>{{ money(it.qty * it.price) }}</b>
+              @if (!kitchenMode()) {
+                <b>{{ money(it.qty * it.price) }}</b>
+              }
             </div>
           }
-          @if (r.discount > 0) {
-            <div class="tr-row"><span>الخصم</span><b>-{{ money(r.discount) }}</b></div>
-          }
-          <div class="tr-row"><span>ضريبة {{ vatRate() }}%</span><b>{{ r.vat | mizanMoney:false }}</b></div>
-          <div class="tr-row total"><span>الإجمالي</span><b>{{ r.total | mizanMoney }}</b></div>
-          <div class="tr-row"><span>طريقة الدفع</span><b>{{ r.paymentMethod }}</b></div>
-          @if (pack().eInvoicingProvider !== 'NONE') {
-            <div class="tr-qr">
-              <svg viewBox="0 0 21 21" shape-rendering="crispEdges">
-                <rect width="21" height="21" fill="#fff" />
-                @for (c of qrCells(r); track $index) {
-                  <rect [attr.x]="c.x" [attr.y]="c.y" width="1" height="1" fill="#0f172a" />
-                }
-              </svg>
-            </div>
-          }
-          <small style="display: block; text-align: center; color: #475569">
-            @if (pack().eInvoicingProvider === 'ZATCA') {
-              فاتورة ضريبية مبسطة · ZATCA Phase 2 · شكراً لتعاملكم
-            } @else if (pack().eInvoicingProvider === 'ETA') {
-              إيصال B2C معتمد للربط مع ETA · شكراً لتعاملكم
-            } @else {
-              إيصال تجاري · Commercial Receipt · شكراً لتعاملكم
+          @if (!kitchenMode()) {
+            @if (r.discount > 0) {
+              <div class="tr-row"><span>الخصم</span><b>-{{ money(r.discount) }}</b></div>
             }
-          </small>
+            <div class="tr-row"><span>ضريبة {{ vatRate() }}%</span><b>{{ r.vat | mizanMoney:false }}</b></div>
+            @if (r.deliveryFee && r.deliveryFee > 0) {
+              <div class="tr-row"><span>رسوم التوصيل</span><b>{{ r.deliveryFee | mizanMoney:false }}</b></div>
+            }
+            <div class="tr-row total"><span>الإجمالي</span><b>{{ r.total | mizanMoney }}</b></div>
+            <div class="tr-row"><span>طريقة الدفع</span><b>{{ r.paymentMethod }}</b></div>
+            @if (pack().eInvoicingProvider !== 'NONE') {
+              <div class="tr-qr">
+                <svg viewBox="0 0 21 21" shape-rendering="crispEdges">
+                  <rect width="21" height="21" fill="#fff" />
+                  @for (c of qrCells(r); track $index) {
+                    <rect [attr.x]="c.x" [attr.y]="c.y" width="1" height="1" fill="#0f172a" />
+                  }
+                </svg>
+              </div>
+            }
+            <small style="display: block; text-align: center; color: #475569">
+              @if (pack().eInvoicingProvider === 'ZATCA') {
+                فاتورة ضريبية مبسطة · ZATCA Phase 2 · شكراً لتعاملكم
+              } @else if (pack().eInvoicingProvider === 'ETA') {
+                إيصال B2C معتمد للربط مع ETA · شكراً لتعاملكم
+              } @else {
+                إيصال تجاري · Commercial Receipt · شكراً لتعاملكم
+              }
+            </small>
+          } @else {
+            <small style="display: block; text-align: center; color: #475569; margin-top: 8px">
+              --- يُسلَّم للمطبخ / البار للتجهيز الفوري ---
+            </small>
+          }
         </div>
-        <button type="button" class="primary-full no-print" (click)="print(r.number)">
-          <svg lucidePrinter [size]="16"></svg> طباعة الإيصال (80mm)
+        <div class="button-row no-print">
+          @if (isFnb()) {
+            <button type="button" class="secondary-btn" (click)="kitchenMode.set(!kitchenMode())">
+              <svg lucideUtensils [size]="15"></svg> {{ kitchenMode() ? 'عرض الإيصال المالي' : 'بون مطبخ / تحضير' }}
+            </button>
+          }
+          <button type="button" class="primary-btn" style="flex: 1" (click)="print(r.number)">
+            <svg lucidePrinter [size]="16"></svg> طباعة {{ kitchenMode() ? 'البون' : 'الإيصال (80mm)' }}
+          </button>
+        </div>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'open-shift') {
+    <app-sheet [centered]="true" heading="فتح وردية كاشير جديدة" (closed)="close()">
+      <div class="stack">
+        <label>اسم الكاشير<input [(ngModel)]="shiftCashier" /></label>
+        <label>عُهدة البداية في الدرج (Opening Float)<input type="number" min="0" [(ngModel)]="shiftFloat" /></label>
+        <div class="field">
+          <span>الفرع / المستودع</span>
+          <app-combobox label="المستودع" [options]="sellableWarehouses()" [ngModel]="warehouseId()" (ngModelChange)="warehouseId.set($event)" />
+        </div>
+        <button type="button" class="primary-full" (click)="confirmOpenShift()">فتح الوردية الآن</button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'close-shift' && activeShift(); as sh) {
+    <app-sheet [centered]="true" heading="إغلاق الوردية (Z-Report)" (closed)="close()">
+      <div class="stack">
+        <div class="summary stack" style="gap: 8px">
+          <div class="pair"><span>رقم الوردية</span><b class="gold"><bdi>{{ sh.number }}</bdi></b></div>
+          <div class="pair"><span>عُهدة البداية</span><b>{{ sh.openingFloat | mizanMoney }}</b></div>
+          <div class="pair"><span>مبيعات كاش</span><b>{{ sh.cashSales | mizanMoney }}</b></div>
+          <div class="pair"><span>مبيعات فيزا</span><b>{{ sh.cardSales | mizanMoney }}</b></div>
+          <div class="pair"><span>محفظة إلكترونية</span><b>{{ sh.walletSales | mizanMoney }}</b></div>
+          @if (sh.deliverySales > 0) {
+            <div class="pair"><span>إجمالي طلبات الدليفري</span><b>{{ sh.deliverySales | mizanMoney }}</b></div>
+          }
+          <div class="pair gold"><b>النقدية المتوقعة في الدرج</b><strong>{{ sh.expectedCash | mizanMoney }}</strong></div>
+        </div>
+        <label>النقدية الفعلية المعدودة بالدرج<input type="number" min="0" [ngModel]="actualCashInput()" (ngModelChange)="actualCashInput.set(+$event || 0)" /></label>
+        <div class="summary pair">
+          <span>الفرق (عجز / زيادة)</span>
+          <strong [class.green]="shiftVariance() >= 0" [class.red]="shiftVariance() < 0">
+            {{ shiftVariance() > 0 ? '+' : '' }}{{ shiftVariance() | mizanMoney }}
+          </strong>
+        </div>
+        <label>ملاحظات الإغلاق<input [(ngModel)]="shiftNotes" placeholder="سبب العجز/الزيادة إن وجد" /></label>
+        <small>عند وجود فرق، يُرحَّل تلقائياً قيد تسوية على حساب 5210 (عجز) أو 4201 (زيادة).</small>
+        <button type="button" class="primary-full" (click)="confirmCloseShift()">اعتماد الإغلاق وإصدار Z-Report</button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'z-report' && closedShift(); as sh) {
+    <app-sheet [centered]="true" [heading]="'تقرير إغلاق الوردية · ' + sh.number" (closed)="close()">
+      <div class="stack">
+        <div class="print-sheet thermal-receipt">
+          <div class="tr-head">
+            <h3>{{ company().name }}</h3>
+            <small><b>Z-REPORT · إغلاق وردية كاشير</b></small>
+            <small>{{ sh.number }} · {{ sh.cashier }}</small>
+            <small>{{ sh.openedAt }} ← {{ sh.closedAt }}</small>
+          </div>
+          <div class="tr-row"><span>عدد الإيصالات</span><b>{{ sh.receiptCount }}</b></div>
+          <div class="tr-row"><span>عُهدة البداية</span><b>{{ sh.openingFloat | mizanMoney:false }}</b></div>
+          <div class="tr-row"><span>كاش</span><b>{{ sh.cashSales | mizanMoney:false }}</b></div>
+          <div class="tr-row"><span>فيزا</span><b>{{ sh.cardSales | mizanMoney:false }}</b></div>
+          <div class="tr-row"><span>محفظة</span><b>{{ sh.walletSales | mizanMoney:false }}</b></div>
+          @if (sh.deliverySales > 0) {
+            <div class="tr-row"><span>دليفري</span><b>{{ sh.deliverySales | mizanMoney:false }}</b></div>
+          }
+          <div class="tr-row total"><span>المتوقع بالدرج</span><b>{{ sh.expectedCash | mizanMoney }}</b></div>
+          <div class="tr-row"><span>الفعلي المعدود</span><b>{{ (sh.actualCash ?? 0) | mizanMoney }}</b></div>
+          <div class="tr-row"><span>الفرق</span><b>{{ (sh.variance ?? 0) | mizanMoney }}</b></div>
+        </div>
+        <button type="button" class="primary-full no-print" (click)="print('Z-' + sh.number)">
+          <svg lucidePrinter [size]="16"></svg> طباعة Z-Report
         </button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'shift-history') {
+    <app-sheet heading="سجل ورديات الكاشير" (closed)="close()">
+      <div class="stack">
+        @for (sh of book().posShifts; track sh.id) {
+          <div class="summary stack" style="gap: 6px; padding: 14px">
+            <div class="pair">
+              <b class="gold"><bdi>{{ sh.number }}</bdi></b>
+              <span class="badge" [class.amber]="sh.status === 'open'">{{ sh.status === 'open' ? 'مفتوحة' : 'مغلقة' }}</span>
+            </div>
+            <small>{{ sh.cashier }} · {{ sh.warehouseName }} · {{ sh.receiptCount }} إيصال</small>
+            <div class="pair"><small>المتوقع</small><b>{{ sh.expectedCash | mizanMoney }}</b></div>
+            @if (sh.status === 'closed') {
+              <div class="pair">
+                <small>الفعلي / الفرق</small>
+                <b [class.red]="(sh.variance ?? 0) < 0" [class.green]="(sh.variance ?? 0) >= 0">
+                  {{ (sh.actualCash ?? 0) | mizanMoney }} ({{ (sh.variance ?? 0) | mizanMoney }})
+                </b>
+              </div>
+              <button type="button" class="btn-convert" (click)="viewZReport(sh)">عرض وطباعة Z-Report</button>
+            }
+          </div>
+        } @empty {
+          <small class="hint">لا توجد ورديات مسجلة</small>
+        }
       </div>
     </app-sheet>
   }

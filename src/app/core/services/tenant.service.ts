@@ -1,45 +1,66 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Book, Tenant } from '../models/accounting.models';
+import { getIndustryPack } from '../models/industry-pack.models';
 import { COUNTRY_PACKS } from '../models/localization.models';
 import { companies, seed } from './demo-data';
 import { ledger } from './ledger';
 
-const STORAGE_KEY = 'mizan-demo-books-v7';
+const STORAGE_KEY = 'mizan-demo-books-v8';
 const THEME_KEY = 'mizan_theme_v2';
 
+const NEW_COA_IDS = ['scrapLoss', 'serviceRevenue', 'deferredRevenue', 'shippingCod', 'cashVariance'];
+
 function hydrateBook(id: string, book: Book, tenant: Tenant): Book {
-  const needsInventoryErp =
+  const needsHydration =
     !book.warehouses?.length ||
     !book.stockBatches ||
     !book.stockSerials ||
     !book.stockMovements ||
     !book.scrapRecords ||
-    !book.accounts.some((a) => a.id === 'scrapLoss');
-  if (!needsInventoryErp) return book;
+    !book.posShifts ||
+    !book.workOrders ||
+    !book.subscriptions ||
+    NEW_COA_IDS.some((cid) => !book.accounts.some((a) => a.id === cid));
+  if (!needsHydration) return book;
   const fresh = seed(tenant);
+  const existingIds = new Set(book.accounts.map((a) => a.id));
   return {
     ...fresh,
     ...book,
-    accounts: book.accounts.some((a) => a.id === 'scrapLoss')
-      ? book.accounts
-      : [...book.accounts, ...fresh.accounts.filter((a) => a.id === 'scrapLoss')],
+    accounts: [...book.accounts, ...fresh.accounts.filter((a) => !existingIds.has(a.id))],
     warehouses: book.warehouses?.length ? book.warehouses : fresh.warehouses,
     stockBatches: book.stockBatches ?? fresh.stockBatches,
     stockSerials: book.stockSerials ?? fresh.stockSerials,
     stockMovements: book.stockMovements ?? fresh.stockMovements,
     scrapRecords: book.scrapRecords ?? fresh.scrapRecords,
+    posShifts: book.posShifts ?? fresh.posShifts,
+    workOrders: book.workOrders ?? fresh.workOrders,
+    subscriptions: book.subscriptions ?? fresh.subscriptions,
   };
 }
 
 function hydrateTenant(t: Tenant): Tenant {
-  if (t.countryPack?.currencyDecimals) return t;
-  const pack =
-    t.currency === 'SAR'
+  const pack = t.countryPack?.currencyDecimals
+    ? t.countryPack
+    : t.currency === 'SAR'
       ? COUNTRY_PACKS.SA
       : t.currency === 'KWD'
         ? COUNTRY_PACKS.KW
         : COUNTRY_PACKS.EG;
-  return { ...t, countryPack: pack };
+  const industryPack =
+    t.industryPack ?? (t.type === 'services' ? 'institution_services' : 'enterprise_trading');
+  const preset = getIndustryPack(industryPack);
+  return {
+    ...t,
+    countryPack: pack,
+    industryPack,
+    modules: {
+      ...preset.defaultModules,
+      ...t.modules,
+      serviceDesk: t.modules?.serviceDesk ?? preset.defaultModules.serviceDesk,
+      shifts: t.modules?.shifts ?? preset.defaultModules.shifts,
+    },
+  };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -50,6 +71,8 @@ export class TenantService {
     this.tenants().find((t) => t.id === this.selectedTenantId())!,
   );
   readonly countryPack = computed(() => this.selectedTenant().countryPack ?? COUNTRY_PACKS.EG);
+  readonly industryPack = computed(() => getIndustryPack(this.selectedTenant().industryPack));
+  readonly terminology = computed(() => this.industryPack().terminology);
   readonly decimals = computed(() => this.countryPack().currencyDecimals);
   readonly vatRate = computed(() => this.countryPack().defaultVatRate);
   readonly theme = signal<'dark' | 'light'>(
@@ -80,6 +103,9 @@ export class TenantService {
   readonly locked = computed(() => this.book().locks.includes(this.periodId()));
   private readonly books = signal<Record<string, Book>>({});
   readonly book = computed(() => this.books()[this.selectedTenantId()]);
+  bookFor(id: string): Book | undefined {
+    return this.books()[id];
+  }
   readonly entries = computed(() => this.book().entries);
   readonly accounts = computed(() =>
     ledger(this.book().accounts, this.entries(), '', '9999', '', this.decimals()),

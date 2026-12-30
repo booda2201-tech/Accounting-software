@@ -4,7 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { JournalPicker } from '../../shared/components/journal-picker';
 import { TenantService } from '../../core/services/tenant.service';
 import { COUNTRY_PACK_LIST, CountryCode, getCountryPack } from '../../core/models/localization.models';
-import { modules } from '../../core/services/demo-data';
+import {
+  INDUSTRY_PACK_LIST,
+  IndustryPackId,
+  getIndustryPack,
+} from '../../core/models/industry-pack.models';
 
 @Component({
   standalone: true,
@@ -19,8 +23,11 @@ export class AuthPage {
   private readonly tenants = inject(TenantService);
 
   readonly countryPacks = COUNTRY_PACK_LIST;
+  readonly industryPacks = INDUSTRY_PACK_LIST;
   readonly selectedCountry = signal<CountryCode>('EG');
+  readonly selectedIndustry = signal<IndustryPackId>('enterprise_trading');
   readonly activePack = computed(() => getCountryPack(this.selectedCountry()));
+  readonly activeIndustry = computed(() => getIndustryPack(this.selectedIndustry()));
 
   sectors = [
     { id: 'trading', name: 'تجاري' },
@@ -72,24 +79,31 @@ export class AuthPage {
     this.step.update((v) => Math.min(3, v + 1));
   }
 
+  selectIndustry(id: IndustryPackId) {
+    this.selectedIndustry.set(id);
+    this.sector = getIndustryPack(id).defaultSector;
+  }
+
   createCompany() {
     const pack = this.activePack();
+    const ind = this.activeIndustry();
     const id = 'co-' + Date.now();
     this.tenants.addTenant({
       id,
       name: this.companyName.trim() || 'شركة جديدة',
       type: this.sector,
+      industryPack: ind.id,
       plan: 'أعمال',
       active: true,
-      color: pack.countryCode === 'SA' ? '#10B981' : pack.countryCode === 'KW' ? '#38BDF8' : '#E5B94C',
+      color: ind.color,
       currency: pack.currencyCode,
       countryPack: pack,
       taxId: this.taxId.trim(),
       address: `${pack.countryNameAr} · س.ت ${this.crNumber}`,
-      modules: { ...modules },
+      modules: { ...ind.defaultModules },
     });
     this.tenants.switchTenant(id);
-    this.toast.set(`تم إنشاء الشركة بحزمة ${pack.countryNameAr} (${pack.currencyCode}) وتفعيل الحساب`);
+    this.toast.set(`تم إنشاء الشركة بحزمة ${pack.countryNameAr} · ${ind.nameAr}`);
     setTimeout(() => this.router.navigateByUrl('/dashboard'), 700);
   }
 }

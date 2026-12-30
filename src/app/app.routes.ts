@@ -199,6 +199,16 @@ export const routes: Routes = [
         loadComponent: () => import('./features/operations/payroll').then((m) => m.Payroll),
       },
       {
+        path: 'operations/service-desk',
+        data: {
+          title: 'مكتب الخدمة وأوامر الشغل والاشتراكات',
+          subtitle: 'إدارة أوامر الشغل (Job Cards)، قطع الغيار والمصنعية، وباقات العملاء',
+          kind: 'serviceDesk',
+        },
+        loadComponent: () =>
+          import('./features/operations/service-desk').then((m) => m.ServiceDesk),
+      },
+      {
         path: 'inventory',
         data: {
           title: 'المخزون والمستودعات',

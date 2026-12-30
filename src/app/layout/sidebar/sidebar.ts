@@ -42,6 +42,7 @@ import {
   LucideTruck,
   LucideUsers,
   LucideWallet,
+  LucideWrench,
 } from '@lucide/angular';
 import { Dropdown, DropdownOption } from '../dropdown';
 
@@ -75,7 +76,8 @@ export type NavIcon =
   | 'users'
   | 'audit'
   | 'settings'
-  | 'currencies';
+  | 'currencies'
+  | 'serviceDesk';
 
 export interface NavItem {
   label: string;
@@ -136,6 +138,7 @@ export interface NavGroup {
     LucideTruck,
     LucideUsers,
     LucideWallet,
+    LucideWrench,
   ],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.scss',

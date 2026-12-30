@@ -316,6 +316,10 @@ export class AppShell implements OnDestroy {
     const lowStock = book.products.filter((p) => p.qty <= p.minimum).length;
     const pendingExpenses = book.expenses.filter((e) => e.status === 'بانتظار الاعتماد').length;
     const pendingPos = book.purchaseOrders.filter((p) => p.status === 'بانتظار الاعتماد').length;
+    const openWorkOrders = (book.workOrders ?? []).filter((w) => w.status !== 'تم الفوترة').length;
+    const term = this.tenants.terminology();
+    const ccLabel = this.i18n.isEn() ? term.costCentersLabelEn : term.costCentersLabelAr;
+    const custLabel = this.i18n.isEn() ? term.customersLabelEn : term.customersLabelAr;
     const complianceLabel =
       pack.countryCode === 'SA'
         ? this.i18n.t('الزكاة والفوترة (ZATCA)', 'ZATCA & Zakat')
@@ -338,7 +342,7 @@ export class AppShell implements OnDestroy {
             ? [{ label: pt('شجرة الحسابات'), route: '/accounting/chart-of-accounts', icon: 'accounts' as const }]
             : []),
           ...(m.costCenters
-            ? [{ label: pt('مراكز التكلفة'), route: '/accounting/cost-centers', icon: 'centers' as const }]
+            ? [{ label: ccLabel, route: '/accounting/cost-centers', icon: 'centers' as const }]
             : []),
           ...(m.accounting
             ? [
@@ -372,7 +376,7 @@ export class AppShell implements OnDestroy {
                 },
                 { label: pt('عروض الأسعار'), route: '/sales/quotations', icon: 'quotes' as const },
                 { label: pt('إشعارات دائنة (مرتجع)'), route: '/sales/credit-notes', icon: 'creditNotes' as const },
-                { label: pt('العملاء'), route: '/sales/customers', icon: 'customers' as const },
+                { label: custLabel, route: '/sales/customers', icon: 'customers' as const },
               ]
             : []),
           ...(m.purchases
@@ -411,6 +415,18 @@ export class AppShell implements OnDestroy {
               ]
             : []),
           ...(m.payroll ? [{ label: pt('المرتبات والسلف'), route: '/payroll', icon: 'payroll' as const }] : []),
+          ...(m.serviceDesk
+            ? [
+                {
+                  label: this.i18n.t('مكتب الخدمة والاشتراكات', 'Service Desk'),
+                  route: '/operations/service-desk',
+                  icon: 'serviceDesk' as const,
+                  badge: openWorkOrders,
+                  badgeTone: 'amber' as const,
+                  badgeTitle: this.i18n.t('أوامر شغل مفتوحة', 'Open work orders'),
+                },
+              ]
+            : []),
           ...(m.inventory
             ? [
                 {

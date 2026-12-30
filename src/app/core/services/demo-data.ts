@@ -3,6 +3,7 @@ import {
   Book,
   Cheque,
   CurrencyRate,
+  CustomerSubscription,
   Employee,
   EmployeeCustody,
   EtaSubmission,
@@ -13,6 +14,7 @@ import {
   PayrollLine,
   PayrollRun,
   PosReceipt,
+  PosShift,
   Product,
   PurchaseOrder,
   ReturnNote,
@@ -23,7 +25,9 @@ import {
   Tenant,
   Warehouse,
   WarehouseTransfer,
+  WorkOrder,
 } from '../models/accounting.models';
+import { INDUSTRY_PACK_PRESETS } from '../models/industry-pack.models';
 import { COUNTRY_PACKS } from '../models/localization.models';
 import { amounts, entry, invoiceLines, line, paymentLines, round, sum } from './ledger';
 import { etaUuid, zatcaUuid } from '../utils/invoice-print.util';
@@ -42,12 +46,15 @@ export const modules = {
   payroll: true,
   aiCopilot: true,
   pos: true,
+  serviceDesk: true,
+  shifts: true,
 };
 
 export const companies: Tenant[] = [
   {
     id: 'rwad',
     type: 'trading',
+    industryPack: 'enterprise_trading',
     name: 'شركة الرواد للتجارة والتوزيع',
     nameEn: 'Al-Rowad Trading & Distribution Co.',
     taxId: '421-608-253',
@@ -58,11 +65,12 @@ export const companies: Tenant[] = [
     countryPack: COUNTRY_PACKS.EG,
     plan: 'شركات كبرى',
     active: true,
-    modules: { ...modules },
+    modules: { ...INDUSTRY_PACK_PRESETS.enterprise_trading.defaultModules },
   },
   {
     id: 'nile',
     type: 'services',
+    industryPack: 'institution_services',
     name: 'مجموعة النيل للخدمات الهندسية',
     nameEn: 'Nile Engineering Services Group',
     taxId: '518-342-716',
@@ -73,11 +81,12 @@ export const companies: Tenant[] = [
     countryPack: COUNTRY_PACKS.EG,
     plan: 'أعمال',
     active: true,
-    modules: { ...modules },
+    modules: { ...INDUSTRY_PACK_PRESETS.institution_services.defaultModules },
   },
   {
     id: 'ofq',
     type: 'medical',
+    industryPack: 'enterprise_trading',
     name: 'أفق للتوريدات الطبية',
     nameEn: 'Ofoq Medical Supplies Co.',
     taxId: '637-310-845',
@@ -88,11 +97,12 @@ export const companies: Tenant[] = [
     countryPack: COUNTRY_PACKS.EG,
     plan: 'شركات كبرى',
     active: true,
-    modules: { ...modules },
+    modules: { ...INDUSTRY_PACK_PRESETS.enterprise_trading.defaultModules },
   },
   {
     id: 'najd',
     type: 'services',
+    industryPack: 'institution_services',
     name: 'شركة نجد للحلول المتقدمة',
     nameEn: 'Najd Advanced Solutions Co.',
     taxId: '310123456700003',
@@ -103,11 +113,12 @@ export const companies: Tenant[] = [
     countryPack: COUNTRY_PACKS.SA,
     plan: 'شركات كبرى',
     active: true,
-    modules: { ...modules },
+    modules: { ...INDUSTRY_PACK_PRESETS.institution_services.defaultModules },
   },
   {
     id: 'salmiya',
     type: 'trading',
+    industryPack: 'retail_ecommerce',
     name: 'مجموعة السالمية للتجارة العامة',
     nameEn: 'Al-Salmiya General Trading Group',
     taxId: 'KW-CL-2026-88412',
@@ -118,7 +129,39 @@ export const companies: Tenant[] = [
     countryPack: COUNTRY_PACKS.KW,
     plan: 'شركات كبرى',
     active: true,
-    modules: { ...modules },
+    modules: { ...INDUSTRY_PACK_PRESETS.retail_ecommerce.defaultModules },
+  },
+  {
+    id: 'mazaq',
+    type: 'trading',
+    industryPack: 'cafe_restaurant',
+    name: 'كافيه ومطعم مذاق',
+    nameEn: 'Mazaq Cafe & Bistro',
+    taxId: '719-405-228',
+    address: '١٤ شارع ٩، المعادي، القاهرة',
+    addressEn: '14 Road 9, Maadi, Cairo, Egypt',
+    color: '#F59E0B',
+    currency: 'EGP',
+    countryPack: COUNTRY_PACKS.EG,
+    plan: 'أعمال',
+    active: true,
+    modules: { ...INDUSTRY_PACK_PRESETS.cafe_restaurant.defaultModules },
+  },
+  {
+    id: 'elite',
+    type: 'services',
+    industryPack: 'service_center',
+    name: 'مركز النخبة للخدمة والصيانة',
+    nameEn: 'Elite Service & Maintenance Center',
+    taxId: '812-559-341',
+    address: '٢٧ محور جمال عبدالناصر، التجمع الخامس، القاهرة',
+    addressEn: '27 Gamal Abdel Nasser Axis, New Cairo, Egypt',
+    color: '#10B981',
+    currency: 'EGP',
+    countryPack: COUNTRY_PACKS.EG,
+    plan: 'شركات كبرى',
+    active: true,
+    modules: { ...INDUSTRY_PACK_PRESETS.service_center.defaultModules },
   },
 ];
 
@@ -503,6 +546,7 @@ export function seed(tenant: Tenant): Book {
     ['input', '1202', 'ضريبة القيمة المضافة على المشتريات'],
     ['notesRec', '1203', 'أوراق قبض (شيكات في الحافظة)'],
     ['chequesColl', '1204', 'شيكات تحت التحصيل'],
+    ['shippingCod', '1205', 'تحصيلات شركات الشحن (COD)'],
     ['inventory', '1301', 'المخزون السلعي'],
     ['assets', '1401', 'الأصول الثابتة'],
     ['accum', '1402', 'مجمع الإهلاك'],
@@ -512,10 +556,12 @@ export function seed(tenant: Tenant): Book {
     ['insurancePayable', '2204', insuranceLabel],
     ['payrollTax', '2205', 'ضريبة كسب عمل مستحقة'],
     ['eosbProvision', '2206', 'مخصص مكافأة نهاية الخدمة'],
+    ['deferredRevenue', '2207', 'إيرادات مقدمة واشتراكات'],
     ['capital', '3101', 'رأس المال المدفوع'],
     ['retained', '3201', 'الأرباح المحتجزة'],
     ['sales', '4101', 'إيراد المبيعات'],
     ['salesReturns', '4102', 'مردودات المبيعات'],
+    ['serviceRevenue', '4103', 'إيرادات الخدمات والاشتراكات'],
     ['other', '4201', 'إيرادات أخرى'],
     ['fxDiff', '4202', 'فروق تقييم عملة'],
     ['expense', '5101', 'تكلفة البضاعة المباعة'],
@@ -528,6 +574,7 @@ export function seed(tenant: Tenant): Book {
     ['maintenance', '5207', 'صيانة وتشغيل'],
     ['eosbExpense', '5208', 'مصروف مكافأة نهاية الخدمة'],
     ['scrapLoss', '5209', 'خسائر تالف ومخزون راكد'],
+    ['cashVariance', '5210', 'فروق عجز الخزينة والورديات'],
   ].map(([id, code, name]) => ({
     id,
     code,
@@ -809,6 +856,9 @@ export function seed(tenant: Tenant): Book {
     stockSerials: [],
     stockMovements: [],
     scrapRecords: [],
+    posShifts: [],
+    workOrders: [],
+    subscriptions: [],
   };
 
   function post(date: string, ref: string, description: string, lines: JournalLine[]) {
@@ -1761,6 +1811,371 @@ export function seed(tenant: Tenant): Book {
             : `KW-RCP-${d.prefix}-101`,
     },
   ] as PosReceipt[];
+
+  // ==================== Industry Pack Seeds: F&B Recipes, Service Desk & Shifts ====================
+  const industry = tenant.industryPack ?? (tenant.type === 'services' ? 'institution_services' : 'enterprise_trading');
+  if (industry === 'cafe_restaurant') {
+    const rawItems: Product[] = [
+      {
+        sku: 'MZ-RAW-BEAN',
+        name: 'حبوب بن أرابيكا (جرام)',
+        category: 'مواد خام',
+        warehouse: whNames.main,
+        warehouseQty: { 'wh-main': 18000, 'wh-branch': 5000, 'wh-van': 0, 'wh-scrap': 0 },
+        qty: 23000,
+        minimum: 3000,
+        maxStock: 40000,
+        price: 0.9,
+        salePrice: 1.5,
+        baseUom: 'جرام',
+        itemType: 'stock',
+        barcode: '6225000101',
+      },
+      {
+        sku: 'MZ-RAW-MILK',
+        name: 'حليب طازج كامل الدسم (مل)',
+        category: 'مواد خام',
+        warehouse: whNames.main,
+        warehouseQty: { 'wh-main': 42000, 'wh-branch': 18000, 'wh-van': 0, 'wh-scrap': 0 },
+        qty: 60000,
+        minimum: 8000,
+        maxStock: 100000,
+        price: 0.045,
+        salePrice: 0.08,
+        baseUom: 'مل',
+        itemType: 'stock',
+        barcode: '6225000102',
+      },
+      {
+        sku: 'MZ-RAW-CUP',
+        name: 'كوب بارد 16oz بغطاء',
+        category: 'تغليف ومستلزمات',
+        warehouse: whNames.main,
+        warehouseQty: { 'wh-main': 1200, 'wh-branch': 400, 'wh-van': 0, 'wh-scrap': 0 },
+        qty: 1600,
+        minimum: 250,
+        maxStock: 3000,
+        price: 3.5,
+        salePrice: 5,
+        baseUom: 'كوب',
+        itemType: 'stock',
+        barcode: '6225000103',
+      },
+    ];
+    const menuRecipes: Product[] = [
+      {
+        sku: 'MZ-MNU-LATTE',
+        name: 'آيس لاتيه كلاسيك',
+        category: 'مشروبات باردة',
+        warehouse: whNames.main,
+        warehouseQty: { 'wh-main': 99, 'wh-branch': 0, 'wh-van': 0, 'wh-scrap': 0 },
+        qty: 99,
+        minimum: 10,
+        price: 28.7,
+        salePrice: 95,
+        baseUom: 'كوب',
+        itemType: 'recipe',
+        barcode: '6225000201',
+        recipeIngredients: [
+          { sku: 'MZ-RAW-BEAN', qty: 18, unitLabel: 'جرام بن' },
+          { sku: 'MZ-RAW-MILK', qty: 200, unitLabel: 'مل حليب' },
+          { sku: 'MZ-RAW-CUP', qty: 1, unitLabel: 'كوب' },
+        ],
+      },
+      {
+        sku: 'MZ-MNU-ESP',
+        name: 'دبل إسبريسو',
+        category: 'قهوة ساخنة',
+        warehouse: whNames.main,
+        warehouseQty: { 'wh-main': 99, 'wh-branch': 0, 'wh-van': 0, 'wh-scrap': 0 },
+        qty: 99,
+        minimum: 10,
+        price: 19.7,
+        salePrice: 65,
+        baseUom: 'كوب',
+        itemType: 'recipe',
+        barcode: '6225000202',
+        recipeIngredients: [
+          { sku: 'MZ-RAW-BEAN', qty: 18, unitLabel: 'جرام بن' },
+          { sku: 'MZ-RAW-CUP', qty: 1, unitLabel: 'كوب' },
+        ],
+      },
+      {
+        sku: 'MZ-MNU-SPAN',
+        name: 'سبانش لاتيه مميز',
+        category: 'مشروبات باردة',
+        warehouse: whNames.main,
+        warehouseQty: { 'wh-main': 99, 'wh-branch': 0, 'wh-van': 0, 'wh-scrap': 0 },
+        qty: 99,
+        minimum: 10,
+        price: 34.5,
+        salePrice: 120,
+        baseUom: 'كوب',
+        itemType: 'recipe',
+        barcode: '6225000203',
+        recipeIngredients: [
+          { sku: 'MZ-RAW-BEAN', qty: 18, unitLabel: 'جرام بن' },
+          { sku: 'MZ-RAW-MILK', qty: 220, unitLabel: 'مل حليب' },
+          { sku: 'MZ-RAW-CUP', qty: 1, unitLabel: 'كوب' },
+        ],
+      },
+    ];
+    book.products = [...menuRecipes, ...rawItems, ...book.products.map((p) => ({ ...p, itemType: p.itemType ?? 'stock' }))];
+  } else if (industry === 'service_center') {
+    const scItems: Product[] = [
+      {
+        sku: 'EL-SRV-DIAG',
+        name: 'فحص وتشخيص أعطال شامل',
+        category: 'خدمات وصيانة',
+        warehouse: whNames.main,
+        qty: 999,
+        minimum: 0,
+        price: 0,
+        salePrice: 350,
+        baseUom: 'خدمة',
+        itemType: 'service',
+        barcode: '6226000101',
+      },
+      {
+        sku: 'EL-SRV-TUNE',
+        name: 'صيانة دورية ومصنعية فني',
+        category: 'خدمات وصيانة',
+        warehouse: whNames.main,
+        qty: 999,
+        minimum: 0,
+        price: 0,
+        salePrice: 650,
+        baseUom: 'خدمة',
+        itemType: 'service',
+        barcode: '6226000102',
+      },
+      {
+        sku: 'EL-SUB-10V',
+        name: 'باقة صيانة 10 زيارات سنوية',
+        category: 'باقات واشتراكات',
+        warehouse: whNames.main,
+        qty: 999,
+        minimum: 0,
+        price: 0,
+        salePrice: 4500,
+        baseUom: 'باقة',
+        itemType: 'subscription',
+        barcode: '6226000201',
+        subscriptionMeta: { visits: 10, durationDays: 365, deferRevenue: true },
+      },
+      {
+        sku: 'EL-PRT-FILT',
+        name: 'فلتر زيت أصلي',
+        category: 'قطع غيار',
+        warehouse: whNames.main,
+        warehouseQty: { 'wh-main': 45, 'wh-branch': 15, 'wh-van': 0, 'wh-scrap': 0 },
+        qty: 60,
+        minimum: 10,
+        maxStock: 100,
+        price: 210,
+        salePrice: 320,
+        baseUom: 'قطعة',
+        itemType: 'stock',
+        barcode: '6226000301',
+      },
+    ];
+    book.products = [...scItems, ...book.products.map((p) => ({ ...p, itemType: p.itemType ?? 'stock' }))];
+  } else {
+    book.products = book.products.map((p) => ({ ...p, itemType: p.itemType ?? 'stock' }));
+  }
+
+  book.posShifts = (
+    industry === 'cafe_restaurant'
+      ? [
+          {
+            id: 'SHF-MZ-102',
+            number: 'SHF-MZ-102',
+            cashier: users[0].name,
+            warehouseId: 'wh-main',
+            warehouseName: whNames.main,
+            openedAt: '2026-12-29 09:00',
+            openingFloat: 1500,
+            cashSales: 2450,
+            cardSales: 1620,
+            walletSales: 480,
+            deliverySales: 960,
+            receiptCount: 18,
+            expectedCash: 3950,
+            status: 'open',
+          },
+          {
+            id: 'SHF-MZ-101',
+            number: 'SHF-MZ-101',
+            cashier: users[1]?.name ?? users[0].name,
+            warehouseId: 'wh-main',
+            warehouseName: whNames.main,
+            openedAt: '2026-12-28 09:00',
+            closedAt: '2026-12-28 22:30',
+            openingFloat: 1500,
+            cashSales: 3820,
+            cardSales: 2140,
+            walletSales: 650,
+            deliverySales: 1120,
+            receiptCount: 27,
+            expectedCash: 5320,
+            actualCash: 5300,
+            variance: -20,
+            status: 'closed',
+            notes: 'عجز طفيف 20 ج.م تمت تسويته على حساب 5210',
+          },
+        ]
+      : tenant.modules.shifts
+        ? [
+            {
+              id: `SHF-${d.prefix}-101`,
+              number: `SHF-${d.prefix}-101`,
+              cashier: users[0].name,
+              warehouseId: 'wh-main',
+              warehouseName: whNames.main,
+              openedAt: '2026-12-29 09:00',
+              openingFloat: round(1000 * k, dec),
+              cashSales: round(posTotal, dec),
+              cardSales: 0,
+              walletSales: 0,
+              deliverySales: 0,
+              receiptCount: 1,
+              expectedCash: round(1000 * k + posTotal, dec),
+              status: 'open',
+            },
+          ]
+        : []
+  ) as PosShift[];
+
+  const partyList = book.parties.filter((p) => !p.vendor);
+  book.workOrders = (
+    industry === 'service_center' || tenant.modules.serviceDesk
+      ? [
+          {
+            id: `WO-${d.prefix}-401`,
+            number: `WO-${d.prefix}-401`,
+            date: '2026-12-29',
+            partyId: partyList[0]?.id ?? 'C1',
+            customerName: partyList[0]?.name ?? 'عميل نقدي',
+            assetRef: industry === 'service_center' ? 'مركبة تويوتا كورولا · أ ب ج 4821' : 'عقد تشغيل #P-204',
+            technician: users[1]?.name ?? users[0].name,
+            center: centers[0],
+            items:
+              industry === 'service_center'
+                ? [
+                    { sku: 'EL-SRV-DIAG', name: 'فحص وتشخيص أعطال شامل', qty: 1, price: 350, itemType: 'service' },
+                    { sku: 'EL-PRT-FILT', name: 'فلتر زيت أصلي', qty: 1, price: 320, itemType: 'stock' },
+                  ]
+                : [{ name: 'زيارة دعم فني وإشراف', qty: 1, price: round(1200 * k, dec), itemType: 'service' }],
+            ...amounts(
+              industry === 'service_center'
+                ? [
+                    { name: 'فحص وتشخيص أعطال شامل', qty: 1, price: 350 },
+                    { name: 'فلتر زيت أصلي', qty: 1, price: 320 },
+                  ]
+                : [{ name: 'زيارة دعم فني وإشراف', qty: 1, price: round(1200 * k, dec) }],
+              vatRate,
+              dec,
+            ),
+            status: 'قيد الانتظار',
+            notes: 'فحص شامل وتبديل فلتر حسب جدول الصيانة الدورية',
+          },
+          {
+            id: `WO-${d.prefix}-402`,
+            number: `WO-${d.prefix}-402`,
+            date: '2026-12-28',
+            partyId: partyList[1]?.id ?? partyList[0]?.id ?? 'C2',
+            customerName: partyList[1]?.name ?? 'عميل المركز',
+            assetRef: industry === 'service_center' ? 'جهاز تكييف مركزي LG-12T' : 'مشروع الصيانة الدورية',
+            technician: users[2]?.name ?? users[0].name,
+            center: centers[1] ?? centers[0],
+            items: [{ name: 'صيانة دورية ومصنعية فني', qty: 1, price: round(650 * k, dec), itemType: 'service' }],
+            ...amounts([{ name: 'صيانة دورية ومصنعية فني', qty: 1, price: round(650 * k, dec) }], vatRate, dec),
+            status: 'جاري التنفيذ',
+            notes: 'جارٍ اختبار الضغط والتبريد',
+          },
+          {
+            id: `WO-${d.prefix}-403`,
+            number: `WO-${d.prefix}-403`,
+            date: '2026-12-27',
+            partyId: partyList[2]?.id ?? partyList[0]?.id ?? 'C3',
+            customerName: partyList[2]?.name ?? 'شركة النيل',
+            assetRef: industry === 'service_center' ? 'مركبة كيا سبورتاج · د هـ و 1094' : 'تحديث أنظمة موقع العميل',
+            technician: users[1]?.name ?? users[0].name,
+            center: centers[0],
+            items: [{ name: 'معايرة وضبط وتشغيل كامل', qty: 1, price: round(950 * k, dec), itemType: 'service' }],
+            ...amounts([{ name: 'معايرة وضبط وتشغيل كامل', qty: 1, price: round(950 * k, dec) }], vatRate, dec),
+            status: 'جاهز للتسليم',
+            notes: 'جاهز للمراجعة والفوترة والتسليم للعميل',
+          },
+          {
+            id: `WO-${d.prefix}-400`,
+            number: `WO-${d.prefix}-400`,
+            date: '2026-12-24',
+            partyId: partyList[0]?.id ?? 'C1',
+            customerName: partyList[0]?.name ?? 'عميل المركز',
+            assetRef: industry === 'service_center' ? 'جهاز لابتوب Dell XPS-15' : 'عقد استشارات Q4',
+            technician: users[0].name,
+            center: centers[0],
+            items: [{ name: 'صيانة ومعايرة وإصلاح', qty: 1, price: round(800 * k, dec), itemType: 'service' }],
+            ...amounts([{ name: 'صيانة ومعايرة وإصلاح', qty: 1, price: round(800 * k, dec) }], vatRate, dec),
+            status: 'تم الفوترة',
+            invoiceNumber: book.invoices.find((i) => i.kind === 'sale')?.number,
+          },
+        ]
+      : []
+  ) as WorkOrder[];
+
+  book.subscriptions = (
+    industry === 'service_center' || tenant.modules.serviceDesk
+      ? [
+          {
+            id: `SUB-${d.prefix}-301`,
+            number: `SUB-${d.prefix}-301`,
+            partyId: partyList[0]?.id ?? 'C1',
+            customerName: partyList[0]?.name ?? 'عميل مميز',
+            packageName: industry === 'service_center' ? 'باقة صيانة 10 زيارات سنوية' : 'عقد دعم واستشارات شهري',
+            price: round(4500 * k, dec),
+            startDate: '2026-06-01',
+            endDate: '2027-05-31',
+            totalVisits: 10,
+            usedVisits: 4,
+            deferred: true,
+            status: 'ساري',
+            visitsLog: [{ date: '2026-12-10 11:30', note: 'زيارة صيانة دورية وفحص شامل' }],
+          },
+          {
+            id: `SUB-${d.prefix}-302`,
+            number: `SUB-${d.prefix}-302`,
+            partyId: partyList[1]?.id ?? partyList[0]?.id ?? 'C2',
+            customerName: partyList[1]?.name ?? 'مؤسسة العميل',
+            packageName: industry === 'service_center' ? 'باقة العناية الفائقة (6 زيارات)' : 'باقة تقارير ومراجعة ربع سنوية',
+            price: round(3200 * k, dec),
+            startDate: '2026-03-01',
+            endDate: '2027-01-20',
+            totalVisits: 6,
+            usedVisits: 5,
+            deferred: false,
+            status: 'قرب الانتهاء',
+            visitsLog: [{ date: '2026-12-20 14:15', note: 'الزيارة الخامسة — متبقٍ زيارة واحدة' }],
+          },
+          {
+            id: `SUB-${d.prefix}-303`,
+            number: `SUB-${d.prefix}-303`,
+            partyId: partyList[2]?.id ?? partyList[0]?.id ?? 'C3',
+            customerName: partyList[2]?.name ?? 'عميل سابق',
+            packageName: 'باقة فحص موسمي (4 زيارات)',
+            price: round(1800 * k, dec),
+            startDate: '2025-12-01',
+            endDate: '2026-11-30',
+            totalVisits: 4,
+            usedVisits: 4,
+            deferred: false,
+            status: 'منتهي',
+            visitsLog: [{ date: '2026-11-15 16:00', note: 'اكتمال جميع زيارات الباقة' }],
+          },
+        ]
+      : []
+  ) as CustomerSubscription[];
 
   book.entries.sort((a, b) => b.date.localeCompare(a.date));
   book.audit = book.entries.slice(0, 10).map((e, i) => ({

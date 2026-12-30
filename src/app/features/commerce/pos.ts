@@ -1,7 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import {
   LucideBanknote,
+  LucideClock,
   LucideCreditCard,
+  LucideHistory,
+  LucideLock,
   LucideMinus,
   LucidePlus,
   LucidePrinter,
@@ -11,10 +14,11 @@ import {
   LucideShoppingCart,
   LucideSmartphone,
   LucideTrash2,
+  LucideUtensils,
 } from '@lucide/angular';
 import { Workspace, ui } from '../../shared/workspace';
 import { OperationsApiService } from '../../core/services/operations-api.service';
-import { LineItem, PosReceipt, Product } from '../../core/models/accounting.models';
+import { LineItem, OrderMode, PosReceipt, PosShift, Product } from '../../core/models/accounting.models';
 import { etaQrCells } from '../../core/utils/invoice-print.util';
 
 @Component({
@@ -22,7 +26,10 @@ import { etaQrCells } from '../../core/utils/invoice-print.util';
   imports: [
     ...ui,
     LucideBanknote,
+    LucideClock,
     LucideCreditCard,
+    LucideHistory,
+    LucideLock,
     LucideMinus,
     LucidePlus,
     LucidePrinter,
@@ -32,6 +39,7 @@ import { etaQrCells } from '../../core/utils/invoice-print.util';
     LucideShoppingCart,
     LucideSmartphone,
     LucideTrash2,
+    LucideUtensils,
   ],
   templateUrl: './pos.html',
   styles: [
@@ -558,6 +566,23 @@ export class Pos extends Workspace {
   readonly discount = signal(0);
   readonly paymentMethod = signal<'كاش' | 'فيزا' | 'محفظة إلكترونية'>('كاش');
   readonly lastReceipt = signal<PosReceipt | null>(null);
+  readonly orderMode = signal<OrderMode>('takeaway');
+  readonly tableNumber = signal('T-04');
+  readonly deliveryFee = signal(25);
+  readonly deliveryChannel = signal('دليفري مباشر');
+  readonly kitchenMode = signal(false);
+  readonly closedShift = signal<PosShift | null>(null);
+  readonly actualCashInput = signal(0);
+  shiftNotes = '';
+  shiftCashier = '';
+  shiftFloat = 1500;
+  readonly isFnb = computed(() => this.t.industryPack().id === 'cafe_restaurant');
+  readonly activeShift = computed(() => this.book().posShifts.find((s) => s.status === 'open') ?? null);
+  readonly orderModes: { id: OrderMode; label: string }[] = [
+    { id: 'dine_in', label: 'صالة' },
+    { id: 'takeaway', label: 'تيك أواي' },
+    { id: 'delivery', label: 'دليفري' },
+  ];
   readonly paymentMethods = [
     { id: 'كاش' as const, label: 'كاش' },
     { id: 'فيزا' as const, label: 'فيزا' },
@@ -587,7 +612,16 @@ export class Pos extends Workspace {
   readonly vat = computed(() =>
     this.vatRate() > 0 ? this.round(this.subtotal() * (this.vatRate() / 100)) : 0,
   );
-  readonly total = computed(() => this.round(this.subtotal() + this.vat()));
+  readonly appliedDeliveryFee = computed(() =>
+    this.isFnb() && this.orderMode() === 'delivery' ? Math.max(0, this.round(this.deliveryFee() || 0)) : 0,
+  );
+  readonly total = computed(() => this.round(this.subtotal() + this.vat() + this.appliedDeliveryFee()));
+  readonly shiftVariance = computed(() => {
+    const sh = this.activeShift();
+    return sh ? this.round((this.actualCashInput() || 0) - sh.expectedCash) : 0;
+  });
+  itemTypeBadge = (p: Product) =>
+    p.itemType === 'recipe' ? 'وصفة' : p.itemType === 'service' ? 'خدمة' : p.itemType === 'subscription' ? 'اشتراك' : '';
 
   qtyInCart = (name: string) => this.cart().find((i) => i.name === name)?.qty ?? 0;
 
@@ -615,6 +649,7 @@ export class Pos extends Workspace {
           uom: p.baseUom || 'قطعة',
           uomFactor: 1,
           warehouseId: this.warehouseId(),
+          itemType: p.itemType ?? 'stock',
         },
       ];
     });
@@ -667,11 +702,56 @@ export class Pos extends Workspace {
       discount: this.discount() || 0,
       paymentMethod: this.paymentMethod(),
       warehouseId: this.warehouseId(),
+      orderMode: this.isFnb() ? this.orderMode() : undefined,
+      tableNumber: this.isFnb() && this.orderMode() === 'dine_in' ? this.tableNumber() : undefined,
+      deliveryFee: this.appliedDeliveryFee(),
+      deliveryChannel: this.isFnb() && this.orderMode() === 'delivery' ? this.deliveryChannel() : undefined,
     });
     if (receipt) {
+      this.kitchenMode.set(false);
       this.lastReceipt.set(receipt);
       this.clearCart();
       this.modal.set('receipt');
     }
+  }
+  openShiftModal() {
+    this.shiftCashier = this.book().users[0]?.name ?? 'الكاشير';
+    this.shiftFloat = 1500;
+    this.modal.set('open-shift');
+  }
+  async confirmOpenShift() {
+    if (
+      await this.api.openPosShift({
+        cashier: this.shiftCashier,
+        openingFloat: this.shiftFloat,
+        warehouseId: this.warehouseId(),
+      })
+    ) {
+      this.close();
+    }
+  }
+  openCloseShiftModal() {
+    const sh = this.activeShift();
+    if (!sh) return;
+    this.actualCashInput.set(sh.expectedCash);
+    this.shiftNotes = '';
+    this.modal.set('close-shift');
+  }
+  async confirmCloseShift() {
+    const closed = await this.api.closePosShift({
+      actualCash: this.actualCashInput() || 0,
+      notes: this.shiftNotes,
+    });
+    if (closed) {
+      this.closedShift.set(closed);
+      this.modal.set('z-report');
+    }
+  }
+  openShiftHistory() {
+    this.modal.set('shift-history');
+  }
+  viewZReport(sh: PosShift) {
+    this.closedShift.set(sh);
+    this.modal.set('z-report');
   }
 }

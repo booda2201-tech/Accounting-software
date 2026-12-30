@@ -18,6 +18,8 @@ export const environment = {
     cheques: true,
     aiCopilot: true,
     pos: true,
+    serviceDesk: true,
+    shifts: true,
     inventoryOps: true,
     inventoryErp: true,
   },

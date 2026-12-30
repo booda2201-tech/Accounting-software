@@ -2,7 +2,18 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CurrencyCode, Employee, LineItem, PosReceipt, WarehouseTransfer } from '../models/accounting.models';
+import {
+  CurrencyCode,
+  CustomerSubscription,
+  Employee,
+  LineItem,
+  OrderMode,
+  PosReceipt,
+  PosShift,
+  WarehouseTransfer,
+  WorkOrder,
+  WorkOrderStatus,
+} from '../models/accounting.models';
 
 interface ApiResult<T> {
   ok: boolean;
@@ -232,13 +243,58 @@ export class OperationsApiService {
     return this.post('inventory/stocktake', { adjustments });
   }
 
-  // POS Checkout
+  // POS Checkout & Shifts
   checkoutPos(payload: {
     items: LineItem[];
     discount: number;
     paymentMethod: 'كاش' | 'فيزا' | 'محفظة إلكترونية';
     warehouseId?: string;
+    orderMode?: OrderMode;
+    tableNumber?: string;
+    deliveryFee?: number;
+    deliveryChannel?: string;
   }) {
     return this.post<PosReceipt | null>('pos/checkout', payload);
+  }
+  openPosShift(payload: { cashier: string; openingFloat: number; warehouseId: string }) {
+    return this.post<PosShift | false>('pos/shifts/open', payload);
+  }
+  closePosShift(payload: { actualCash: number; notes?: string }) {
+    return this.post<PosShift | false>('pos/shifts/close', payload);
+  }
+
+  // Service Desk: Work Orders & Subscriptions
+  createWorkOrder(payload: {
+    partyId: string;
+    assetRef: string;
+    technician: string;
+    center: string;
+    items: LineItem[];
+    notes?: string;
+  }) {
+    return this.post<WorkOrder | false>('service-desk/work-orders', payload);
+  }
+  updateWorkOrderStatus(id: string, status: WorkOrderStatus) {
+    return this.post<boolean>(`service-desk/work-orders/${encodeURIComponent(id)}/status`, { status });
+  }
+  invoiceWorkOrder(id: string) {
+    return this.post<boolean>(`service-desk/work-orders/${encodeURIComponent(id)}/invoice`, {});
+  }
+  createSubscription(payload: {
+    partyId: string;
+    packageName: string;
+    price: number;
+    totalVisits: number;
+    durationDays: number;
+    deferred: boolean;
+    paymentAccount: 'cash' | 'bank' | 'ar';
+  }) {
+    return this.post<CustomerSubscription | false>('service-desk/subscriptions', payload);
+  }
+  consumeSubscriptionVisit(id: string, note?: string) {
+    return this.post<boolean>(`service-desk/subscriptions/${encodeURIComponent(id)}/visit`, { note });
+  }
+  renewSubscription(id: string) {
+    return this.post<boolean>(`service-desk/subscriptions/${encodeURIComponent(id)}/renew`, {});
   }
 }

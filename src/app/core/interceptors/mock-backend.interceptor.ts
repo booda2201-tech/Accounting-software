@@ -225,9 +225,47 @@ export const mockBackendInterceptor: HttpInterceptorFn = (req, next) => {
     return ok(engine.autoCreateReorderPo(body['skus']));
   }
 
-  // POS Checkout
+  // POS Checkout & Shifts
   if (mods.pos && path === 'pos/checkout' && req.method === 'POST') {
-    return ok(engine.checkoutPos(body['items'] ?? [], body['discount'] ?? 0, body['paymentMethod'], body['warehouseId']));
+    return ok(
+      engine.checkoutPos(body['items'] ?? [], body['discount'] ?? 0, body['paymentMethod'], body['warehouseId'], {
+        orderMode: body['orderMode'],
+        tableNumber: body['tableNumber'],
+        deliveryFee: body['deliveryFee'],
+        deliveryChannel: body['deliveryChannel'],
+      }),
+    );
+  }
+  if (mods.shifts && path === 'pos/shifts' && req.method === 'GET') {
+    return ok(t.book().posShifts);
+  }
+  if (mods.shifts && path === 'pos/shifts/open' && req.method === 'POST') {
+    return ok(engine.openPosShift(body['cashier'], body['openingFloat'], body['warehouseId']));
+  }
+  if (mods.shifts && path === 'pos/shifts/close' && req.method === 'POST') {
+    return ok(engine.closePosShift(body['actualCash'], body['notes']));
+  }
+
+  // Service Desk: Work Orders & Subscriptions
+  if (mods.serviceDesk && path === 'service-desk/work-orders') {
+    if (req.method === 'GET') return ok(t.book().workOrders);
+    if (req.method === 'POST') return ok(engine.createWorkOrder(body as any));
+  }
+  if (mods.serviceDesk && path.startsWith('service-desk/work-orders/') && path.endsWith('/status') && req.method === 'POST') {
+    return ok(engine.updateWorkOrderStatus(decodeURIComponent(path.split('/')[2]), body['status']));
+  }
+  if (mods.serviceDesk && path.startsWith('service-desk/work-orders/') && path.endsWith('/invoice') && req.method === 'POST') {
+    return ok(engine.invoiceWorkOrder(decodeURIComponent(path.split('/')[2])));
+  }
+  if (mods.serviceDesk && path === 'service-desk/subscriptions') {
+    if (req.method === 'GET') return ok(t.book().subscriptions);
+    if (req.method === 'POST') return ok(engine.createSubscription(body as any));
+  }
+  if (mods.serviceDesk && path.startsWith('service-desk/subscriptions/') && path.endsWith('/visit') && req.method === 'POST') {
+    return ok(engine.consumeSubscriptionVisit(decodeURIComponent(path.split('/')[2]), body['note']));
+  }
+  if (mods.serviceDesk && path.startsWith('service-desk/subscriptions/') && path.endsWith('/renew') && req.method === 'POST') {
+    return ok(engine.renewSubscription(decodeURIComponent(path.split('/')[2])));
   }
 
   return next(req);

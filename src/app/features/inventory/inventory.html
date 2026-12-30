@@ -131,6 +131,9 @@
               <td data-label="الصنف">
                 <button class="link-title" (click)="openItemCard(p)">{{ p.name }}</button>
                 <div class="badge-row">
+                  @if (p.itemType && p.itemType !== 'stock') {
+                    <span class="mini-tag uom">{{ itemTypeLabel(p.itemType) }}</span>
+                  }
                   @if (p.category) {
                     <span class="mini-tag">{{ p.category }}</span>
                   }
@@ -809,6 +812,10 @@
           </label>
         }
         <div class="field">
+          <span>نوع البند (Catalog Item Type)</span>
+          <app-combobox label="نوع البند" [options]="itemTypeOpts" [(ngModel)]="productForm.itemType" />
+        </div>
+        <div class="field">
           <span>نمط التتبع المخزني</span>
           <app-combobox label="نمط التتبع" [options]="trackingModeOpts" [(ngModel)]="productForm.trackingMode" />
         </div>
@@ -839,6 +846,37 @@
           </label>
         }
       </div>
+
+      @if (productForm.itemType === 'recipe') {
+        <div class="bundle-box">
+          <strong>مكونات الوصفة (F&amp;B Recipe BOM)</strong>
+          <small class="muted-line">تُخصم تلقائياً من مخزون المواد الخام عند كل عملية بيع لحساب Food Cost الحقيقي.</small>
+          <div class="bundle-rows">
+            @for (ing of productForm.recipeIngredients; track $index) {
+              <div class="bundle-row">
+                <app-combobox [options]="nonBundleSkuOpts()" [(ngModel)]="ing.sku" />
+                <input type="number" min="0.01" step="0.5" [(ngModel)]="ing.qty" style="width: 90px" />
+                <button type="button" class="icon-action danger" title="حذف المكون" (click)="removeRecipeRow($index)">×</button>
+              </div>
+            }
+            <button type="button" class="secondary-btn" (click)="addRecipeRow()">+ إضافة مادة خام</button>
+          </div>
+        </div>
+      }
+
+      @if (productForm.itemType === 'subscription') {
+        <div class="bundle-box">
+          <strong>إعدادات الباقة / الاشتراك</strong>
+          <div class="form-grid" style="margin-top: 8px">
+            <label><span>عدد الزيارات / الوحدات</span><input type="number" min="1" [(ngModel)]="productForm.subscriptionVisits" /></label>
+            <label><span>مدة الصلاحية (أيام)</span><input type="number" min="1" [(ngModel)]="productForm.subscriptionDays" /></label>
+          </div>
+          <label class="toggle-line" style="margin-top: 8px">
+            <input type="checkbox" [(ngModel)]="productForm.subscriptionDeferred" />
+            <span>ترحيل كإيراد مؤجل (حساب 2207) عند البيع</span>
+          </label>
+        </div>
+      }
 
       <!-- Bundle / Kit Builder -->
       <div class="bundle-box">

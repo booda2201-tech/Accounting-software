@@ -1,0 +1,336 @@
+<div class="workspace">
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">{{ company().name }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="secondary-btn" (click)="openNewSub()">
+        <svg lucidePlus [size]="15"></svg> اشتراك جديد
+      </button>
+      <button type="button" class="primary-btn" (click)="openNewOrder()">
+        <svg lucideWrench [size]="15"></svg> أمر شغل جديد
+      </button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <article>
+      <span>أوامر الشغل المفتوحة</span>
+      <strong class="gold">{{ openOrdersCount() }}</strong>
+      <small>قيد الانتظار والتنفيذ والتسليم</small>
+    </article>
+    <article>
+      <span>جاهز للتسليم والفوترة</span>
+      <strong class="green">{{ readyOrdersCount() }}</strong>
+      <small>بانتظار إصدار الفاتورة</small>
+    </article>
+    <article>
+      <span>الاشتراكات السارية</span>
+      <strong>{{ activeSubsCount() }}</strong>
+      <small>باقات وعقود نشطة</small>
+    </article>
+    <article>
+      <span>إيرادات الخدمات والمقدمة</span>
+      <strong>{{ serviceRevenueTotal() | mizanMoney }}</strong>
+      <small>حسابي 4103 و2207</small>
+    </article>
+  </div>
+
+  <div class="tabs">
+    <button type="button" [class.active]="tab() === 'orders'" (click)="tab.set('orders'); page.set(1)">
+      أوامر الشغل وتذاكر الخدمة ({{ book().workOrders.length }})
+    </button>
+    <button type="button" [class.active]="tab() === 'subs'" (click)="tab.set('subs'); page.set(1)">
+      الباقات والاشتراكات ({{ book().subscriptions.length }})
+    </button>
+  </div>
+
+  @if (tab() === 'orders') {
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث برقم الأمر أو العميل أو الجهاز/المركبة أو الفني..."
+          [ngModel]="search()"
+          (ngModelChange)="setSearch($event)"
+        />
+        <div class="tabs">
+          @for (f of orderFilters; track f) {
+            <button type="button" [class.active]="filter() === f" (click)="setFilter(f)">{{ f }}</button>
+          }
+        </div>
+      </div>
+
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>رقم الأمر</th>
+            <th>العميل والأصل</th>
+            <th>الفني / الفرع</th>
+            <th>البنود</th>
+            <th>الإجمالي</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (wo of pagedOrders(); track wo.id) {
+            <tr>
+              <td data-label="رقم الأمر" class="gold">
+                <bdi>{{ wo.number }}</bdi>
+                <small>{{ wo.date }}</small>
+              </td>
+              <td data-label="العميل والأصل">
+                {{ wo.customerName }}
+                <small>{{ wo.assetRef }}</small>
+              </td>
+              <td data-label="الفني / الفرع">
+                {{ wo.technician }}
+                <small>{{ wo.center }}</small>
+              </td>
+              <td data-label="البنود">
+                {{ wo.items.length }} بند
+                <small>{{ wo.items[0].name }}</small>
+              </td>
+              <td data-label="الإجمالي">
+                <b>{{ wo.total | mizanMoney }}</b>
+                @if (wo.vat > 0) {
+                  <small>ضريبة {{ wo.vat | mizanMoney }}</small>
+                }
+              </td>
+              <td data-label="الحالة">
+                <span
+                  class="badge"
+                  [class.amber]="wo.status === 'قيد الانتظار'"
+                  [class.info]="wo.status === 'جاري التنفيذ'"
+                  >{{ wo.status }}</span
+                >
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell stock-actions">
+                  @if (wo.status === 'قيد الانتظار') {
+                    <button type="button" class="btn-convert" (click)="advanceOrder(wo, 'جاري التنفيذ')">
+                      بدء التنفيذ
+                    </button>
+                  } @else if (wo.status === 'جاري التنفيذ') {
+                    <button type="button" class="btn-convert" (click)="advanceOrder(wo, 'جاهز للتسليم')">
+                      جاهز للتسليم
+                    </button>
+                  } @else if (wo.status === 'جاهز للتسليم') {
+                    <button type="button" class="pill-add" (click)="invoiceOrder(wo)">
+                      <svg lucideCheckCircle2 [size]="14"></svg> إصدار فاتورة وإغلاق
+                    </button>
+                  } @else if (wo.invoiceNumber) {
+                    <span class="converted-ref"><bdi>{{ wo.invoiceNumber }}</bdi></span>
+                  }
+                  <button
+                    type="button"
+                    class="icon-action"
+                    title="معاينة التفاصيل"
+                    (click)="previewOrder(wo)"
+                  >
+                    <svg lucideFileText [size]="15"></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="hint">لا توجد أوامر شغل مطابقة</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visibleOrders().length" [page]="page()" (pageChange)="page.set($event)" label="أمر شغل" />
+    </section>
+  } @else {
+    <section class="panel">
+      <div class="tools">
+        <input
+          type="search"
+          placeholder="بحث برقم الاشتراك أو العميل أو اسم الباقة..."
+          [ngModel]="subSearch()"
+          (ngModelChange)="subSearch.set($event); page.set(1)"
+        />
+        <div class="tabs">
+          @for (f of subFilters; track f) {
+            <button type="button" [class.active]="subFilter() === f" (click)="subFilter.set(f); page.set(1)">{{ f }}</button>
+          }
+        </div>
+      </div>
+
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>الكود</th>
+            <th>العميل</th>
+            <th>الباقة / الاشتراك</th>
+            <th>الفترة</th>
+            <th>استهلاك الزيارات</th>
+            <th>القيمة</th>
+            <th>الحالة</th>
+            <th class="actions-col">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of pagedSubs(); track s.id) {
+            <tr>
+              <td data-label="الكود" class="gold"><bdi>{{ s.number }}</bdi></td>
+              <td data-label="العميل">{{ s.customerName }}</td>
+              <td data-label="الباقة">
+                {{ s.packageName }}
+                <small>{{ s.deferred ? 'إيراد مؤجل (2207)' : 'إيراد فوري (4103)' }}</small>
+              </td>
+              <td data-label="الفترة" class="numeric">{{ s.startDate }} ← {{ s.endDate }}</td>
+              <td data-label="الزيارات">
+                <b>{{ s.usedVisits }} / {{ s.totalVisits }}</b>
+                <div class="track">
+                  <i [class.low]="visitPct(s) >= 85" [style.width.%]="visitPct(s)"></i>
+                </div>
+              </td>
+              <td data-label="القيمة"><b>{{ s.price | mizanMoney }}</b></td>
+              <td data-label="الحالة">
+                <span
+                  class="badge"
+                  [class.amber]="s.status === 'قرب الانتهاء'"
+                  [class.warn]="s.status === 'منتهي'"
+                  >{{ s.status }}</span
+                >
+              </td>
+              <td data-label="إجراءات" class="actions-col">
+                <div class="row-cell stock-actions">
+                  @if (s.usedVisits < s.totalVisits) {
+                    <button type="button" class="pill-add" (click)="logVisit(s)">+ تسجيل زيارة</button>
+                  }
+                  <button type="button" class="btn-convert" (click)="renewSub(s)">
+                    <svg lucideRefreshCw [size]="13"></svg> تجديد
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="hint">لا توجد اشتراكات مطابقة</td></tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [total]="visibleSubs().length" [page]="page()" (pageChange)="page.set($event)" label="اشتراك" />
+    </section>
+  }
+
+  @if (modal() === 'wo') {
+    <app-sheet heading="أمر شغل جديد (Job Card)" (closed)="close()">
+      <div class="stack">
+        <div class="columns">
+          <div class="field">
+            <span>العميل</span>
+            <app-combobox label="العميل" [options]="customerOptions()" [(ngModel)]="woForm.partyId" />
+          </div>
+          <div class="field">
+            <span>الفرع / القسم</span>
+            <app-combobox label="الفرع" [options]="opts(book().centers)" [(ngModel)]="woForm.center" />
+          </div>
+        </div>
+        <div class="columns">
+          <label>الأصل / المركبة / المرجع<input [(ngModel)]="woForm.assetRef" placeholder="مثال: تويوتا كورولا / جهاز LG" /></label>
+          <label>الفني المسؤول<input [(ngModel)]="woForm.technician" /></label>
+        </div>
+        <div class="pair">
+          <h2>بنود الخدمة وقطع الغيار</h2>
+          <button type="button" class="quiet" (click)="addWoLine()">+ بند</button>
+        </div>
+        @for (it of woForm.items; track $index; let i = $index) {
+          <div class="summary stack" style="padding: 12px; gap: 10px">
+            <div class="field">
+              <span>اختيار سريع من الدليل</span>
+              <app-combobox
+                label="صنف أو خدمة"
+                [options]="catalogOptions()"
+                [ngModel]="it.sku || ''"
+                (ngModelChange)="pickCatalogItem(it, $event)"
+              />
+            </div>
+            <div class="columns">
+              <label>الوصف<input [(ngModel)]="it.name" /></label>
+              <div class="columns">
+                <label>الكمية<input type="number" min="1" [(ngModel)]="it.qty" /></label>
+                <label>السعر<input type="number" min="0" [(ngModel)]="it.price" /></label>
+              </div>
+            </div>
+            <div class="pair">
+              <span class="badge info">{{ it.itemType === 'stock' ? 'قطعة غيار (مخزني)' : 'خدمة / مصنعية (4103)' }}</span>
+              @if (woForm.items.length > 1) {
+                <button type="button" class="icon-action danger" (click)="woForm.items.splice(i, 1)">
+                  <svg lucideTrash2 [size]="14"></svg>
+                </button>
+              }
+            </div>
+          </div>
+        }
+        <label>ملاحظات الفني<input [(ngModel)]="woForm.notes" /></label>
+        <div class="summary">
+          <div class="pair"><span>الصافي</span><b>{{ calcTotals(woForm.items).subtotal | mizanMoney }}</b></div>
+          @if (vatRate() > 0) {
+            <div class="pair"><span>ضريبة {{ vatRate() }}%</span><b>{{ calcTotals(woForm.items).vat | mizanMoney }}</b></div>
+          }
+          <div class="pair gold"><b>الإجمالي</b><strong>{{ calcTotals(woForm.items).total | mizanMoney }}</strong></div>
+        </div>
+        <button type="button" class="primary-full" (click)="saveOrder()">فتح أمر الشغل</button>
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'wo-preview' && selectedOrder; as wo) {
+    <app-sheet [centered]="true" [heading]="'تفاصيل أمر الشغل · ' + wo.number" (closed)="close()">
+      <div class="stack">
+        <div class="pair">
+          <b>{{ wo.customerName }}</b>
+          <span class="badge" [class.amber]="wo.status === 'قيد الانتظار'">{{ wo.status }}</span>
+        </div>
+        <small>{{ wo.assetRef }} · الفني: {{ wo.technician }} · {{ wo.center }}</small>
+        <div class="summary stack" style="gap: 8px">
+          @for (it of wo.items; track $index) {
+            <div class="pair">
+              <span>{{ it.name }} × {{ it.qty }}</span>
+              <b>{{ it.qty * it.price | mizanMoney }}</b>
+            </div>
+          }
+          <div class="pair gold"><b>الإجمالي شامل الضريبة</b><strong>{{ wo.total | mizanMoney }}</strong></div>
+        </div>
+        @if (wo.notes) {
+          <small>{{ wo.notes }}</small>
+        }
+        @if (wo.status === 'جاهز للتسليم') {
+          <button type="button" class="primary-full" (click)="invoiceOrder(wo); close()">إصدار فاتورة وإغلاق الأمر</button>
+        }
+      </div>
+    </app-sheet>
+  }
+
+  @if (modal() === 'sub') {
+    <app-sheet [centered]="true" heading="تفعيل باقة / اشتراك جديد" (closed)="close()">
+      <div class="stack">
+        <div class="field">
+          <span>العميل</span>
+          <app-combobox label="العميل" [options]="customerOptions()" [(ngModel)]="subForm.partyId" />
+        </div>
+        <label>اسم الباقة / العقد<input [(ngModel)]="subForm.packageName" placeholder="مثال: باقة صيانة 10 زيارات" /></label>
+        <div class="columns">
+          <label>سعر الباقة<input type="number" min="0" [(ngModel)]="subForm.price" /></label>
+          <label>عدد الزيارات<input type="number" min="1" [(ngModel)]="subForm.totalVisits" /></label>
+        </div>
+        <div class="columns">
+          <label>المدة بالأيام<input type="number" min="1" [(ngModel)]="subForm.durationDays" /></label>
+          <div class="field">
+            <span>حساب التحصيل</span>
+            <app-combobox label="حساب التحصيل" [options]="paymentAccountOptions()" [(ngModel)]="subForm.paymentAccount" />
+          </div>
+        </div>
+        <label>
+          <input type="checkbox" [(ngModel)]="subForm.deferred" />
+          تسجيل كإيراد مؤجل (حساب 2207 إيرادات مقدمة)
+        </label>
+        <button type="button" class="primary-full" (click)="saveSub()">تفعيل الاشتراك وترحيل القيد</button>
+      </div>
+    </app-sheet>
+  }
+</div>

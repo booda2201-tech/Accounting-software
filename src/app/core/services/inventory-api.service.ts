@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import {
   BundleComponent,
+  CatalogItemType,
   Product,
   PurchaseOrder,
   ScrapRecord,
@@ -31,6 +32,9 @@ export interface SaveProductPayload {
   bundleComponents?: BundleComponent[];
   etaCode?: string;
   taxType?: 'T1' | 'T4';
+  itemType?: CatalogItemType;
+  recipeIngredients?: { sku: string; qty: number; unitLabel?: string }[];
+  subscriptionMeta?: { visits?: number; durationDays?: number; deferRevenue?: boolean };
 }
 
 export interface AddWarehousePayload {

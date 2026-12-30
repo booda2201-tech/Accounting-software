@@ -249,77 +249,174 @@
       </div>
     }
     @case ('super') {
-      <section class="panel">
+      <div class="stats">
+        <article>
+          <span>الشركات النشطة</span>
+          <strong>{{ t.tenants().length }}</strong>
+          <small>عبر {{ totalActiveSectors() }} قطاعات نشاط</small>
+        </article>
+        <article>
+          <span>حزم الدول المفعّلة</span>
+          <strong>EG · SA · KW</strong>
+          <small>عملات ومنازل وضرائب متعددة</small>
+        </article>
+        <article>
+          <span>إجمالي الإيرادات</span>
+          <strong class="gold">{{ money(totalGroupRevenueUnits()) }}</strong>
+          <small>مجموع قوائم الدخل لكل شركة</small>
+        </article>
+        <article>
+          <span>تنبيهات التشغيل الحية</span>
+          <strong class="green">{{ totalGroupAlerts() }}</strong>
+          <small>أوامر شغل مفتوحة + ورديات نشطة</small>
+        </article>
+      </div>
+
+      <section class="panel sa-panel">
         <div class="section-title">
-          <h2>الشركات والاشتراكات</h2>
-          <span class="badge">{{ t.tenants().length }} شركات نشطة</span>
+          <div>
+            <h2>الشركات والاشتراكات وتفعيل الوحدات</h2>
+            <small>إدارة مركزية لجميع الشركات وحزم الدول والأنشطة والوحدات المفعّلة</small>
+          </div>
+          <span class="sa-count-pill">{{ filteredGroupOverview().length }} من {{ t.tenants().length }} شركة</span>
         </div>
         <div class="tools">
           <input
             type="search"
-            placeholder="بحث عن شركة"
+            placeholder="بحث باسم الشركة أو الدولة أو حزمة النشاط..."
             [ngModel]="search()"
-            (ngModelChange)="search.set($event)"
+            (ngModelChange)="setSearch($event)"
           />
-        </div>
-        <div class="stats">
-          @for (c of t.tenants(); track c.id) {
-            @if (matches(c.name, c.countryPack.countryCode, c.countryPack.currencyCode)) {
-              <article class="stack">
-                <div class="pair" style="align-items: center; gap: 8px">
-                  <h2 style="margin: 0">{{ c.name }}</h2>
-                  <span
-                    class="badge"
-                    [class.info]="c.countryPack.countryCode === 'KW'"
-                    [class.amber]="c.countryPack.countryCode === 'EG'"
-                  >{{ c.countryPack.countryCode }}</span>
-                </div>
-                <small>{{ c.countryPack.countryNameAr }} · {{ c.countryPack.currencyCode }} ({{ c.countryPack.currencyDecimals }} منازل) · ضريبة {{ c.countryPack.defaultVatRate }}%</small>
-                <div class="pair">
-                  <span>{{ c.plan }}</span
-                  ><span class="badge">{{ c.id === company().id ? 'الحالية' : 'نشطة' }}</span>
-                </div>
-                <div>
-                  @for (k of keys; track k) {
-                    <div class="pair row-item">
-                      <b>{{ labels[k] }}</b
-                      ><button
-                        role="switch"
-                        [attr.aria-checked]="c.modules[k]"
-                        [attr.aria-label]="c.name + ' ' + labels[k]"
-                        class="switch"
-                        [class.on]="c.modules[k]"
-                        (click)="toggle(c, k)"
-                      ></button>
-                    </div>
-                  }
-                  <div class="pair row-item">
-                    <b>بيانات الفاتورة الإلكترونية</b
-                    ><button
-                      class="switch"
-                      role="switch"
-                      [class.on]="c.modules.eInvoicing"
-                      [attr.aria-checked]="c.modules.eInvoicing"
-                      [attr.aria-label]="c.name + ' الفاتورة الإلكترونية'"
-                      (click)="toggle(c, 'eInvoicing')"
-                    ></button>
-                  </div>
-                </div>
-                <button
-                  class="secondary-btn"
-                  [disabled]="company().id === c.id"
-                  (click)="t.switchTenant(c.id)"
-                >
-                  دخول كمدير
-                </button>
-              </article>
+          <div class="tabs">
+            @for (code of countryFilters; track code) {
+              <button
+                type="button"
+                [class.active]="superCountryFilter() === code"
+                (click)="setSuperCountry(code)"
+              >
+                {{ code === 'الكل' ? 'الكل' : code }} ({{ countryCount(code) }})
+              </button>
             }
-          }
+          </div>
         </div>
+        <table class="responsive">
+          <thead>
+            <tr>
+              <th>الشركة</th>
+              <th>الدولة</th>
+              <th>حزمة النشاط</th>
+              <th>الوحدات</th>
+              <th>الإيرادات</th>
+              <th>صافي الربح</th>
+              <th class="actions-col">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of pagedGroupOverview(); track row.tenant.id) {
+              <tr [class.sa-row-active]="company().id === row.tenant.id">
+                <td data-label="الشركة">
+                  <div class="sa-company-cell">
+                    <span class="sa-avatar" [style.--co-color]="row.tenant.color || '#c9972e'">
+                      {{ tenantInitials(row.tenant.name) }}
+                    </span>
+                    <div class="sa-company-meta">
+                      <div class="sa-company-title">
+                        <b>{{ row.tenant.name }}</b>
+                        @if (company().id === row.tenant.id) {
+                          <span class="sa-current-tag">الحالية</span>
+                        }
+                      </div>
+                      <small>{{ row.tenant.plan }} · سيولة {{ tenantMoney(row.cash, row.tenant) }}</small>
+                    </div>
+                  </div>
+                </td>
+                <td data-label="الدولة">
+                  <div class="sa-country-cell">
+                    <span
+                      class="sa-country-code"
+                      [ngClass]="'cc-' + row.tenant.countryPack.countryCode.toLowerCase()"
+                    >
+                      {{ row.tenant.countryPack.countryCode }}
+                    </span>
+                    <small>{{ row.tenant.countryPack.currencyCode }} · ضريبة {{ row.tenant.countryPack.defaultVatRate }}%</small>
+                  </div>
+                </td>
+                <td data-label="حزمة النشاط">
+                  <span
+                    class="sa-sector-chip"
+                    [ngClass]="'pack-' + (row.tenant.industryPack || 'enterprise_trading')"
+                  >
+                    {{ industryLabel(row.tenant.industryPack) }}
+                  </span>
+                </td>
+                <td data-label="الوحدات" class="numeric">
+                  <div class="sa-modules-meter">
+                    <span>{{ activeModulesCount(row.tenant) }} / 13</span>
+                    <div class="sa-meter-bar">
+                      <i
+                        [class.complete]="activeModulesCount(row.tenant) === 13"
+                        [style.width.%]="(activeModulesCount(row.tenant) / 13) * 100"
+                      ></i>
+                    </div>
+                  </div>
+                </td>
+                <td data-label="الإيرادات" class="numeric">
+                  <span class="sa-money-main">{{ tenantMoney(row.revenue, row.tenant) }}</span>
+                </td>
+                <td data-label="صافي الربح" class="numeric">
+                  <div class="sa-profit-cell">
+                    <span class="sa-money-main" [class.green]="row.profit > 0">
+                      {{ tenantMoney(row.profit, row.tenant) }}
+                    </span>
+                    <small>هامش {{ profitMargin(row.revenue, row.profit) }}%</small>
+                  </div>
+                </td>
+                <td data-label="إجراءات" class="actions-col">
+                  <div class="sa-actions">
+                    <button
+                      type="button"
+                      class="sa-btn-modules"
+                      (click)="openModules(row.tenant)"
+                    >
+                      <svg lucideSlidersHorizontal [size]="14" aria-hidden="true"></svg>
+                      إدارة الوحدات
+                    </button>
+                    @if (company().id === row.tenant.id) {
+                      <span class="sa-active-chip">
+                        <svg lucideShieldCheck [size]="14" aria-hidden="true"></svg>
+                        الشركة الحالية
+                      </span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="sa-btn-enter"
+                        (click)="t.switchTenant(row.tenant.id)"
+                      >
+                        الدخول للشركة
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" style="text-align: center; padding: 28px">
+                  <small>لا توجد شركات مطابقة لخيارات البحث</small>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <app-pager
+          [total]="filteredGroupOverview().length"
+          [page]="page()"
+          (pageChange)="page.set($event)"
+          label="شركة"
+        />
       </section>
     }
   }
-  @if (modal()) {
+  @if (modal() === 'add') {
     <app-sheet
       [centered]="true"
       [heading]="kind === 'users' ? 'إضافة مستخدم' : 'إنشاء شركة جديدة'"
@@ -334,12 +431,128 @@
             <span>حزمة الدولة (Country Pack)</span>
             <app-combobox label="الدولة" [options]="countryOptions" [(ngModel)]="countryCode" />
           </div>
-          <div class="field"><span>النشاط</span><app-combobox label="النشاط" [options]="typeOptions" [(ngModel)]="type" /></div>
+          <div class="field">
+            <span>حزمة النشاط التجاري (Industry Pack)</span>
+            <app-combobox label="حزمة النشاط" [options]="industryOptions" [(ngModel)]="industryPackId" />
+          </div>
           <div class="field"><span>الخطة</span><app-combobox label="الخطة" [options]="opts(['أساسي', 'أعمال', 'شركات كبرى'])" [(ngModel)]="plan" /></div>
-          <small>تُضبط العملة والمنازل العشرية والضريبة ومحرك الرواتب تلقائياً حسب الدولة المختارة</small>
+          <small>تُضبط العملة والمنازل العشرية والضريبة والوحدات الافتراضية تلقائياً حسب الدولة والنشاط</small>
         }
         <button class="primary-full" (click)="save()">حفظ وتفعيل</button>
       </div></app-sheet
     >
+  }
+  @if (modal() === 'modules' && editingTenant(); as c) {
+    <app-sheet [heading]="'إدارة وحدات · ' + c.name" (closed)="close()">
+      <div class="sa-drawer-body">
+        <div class="sa-drawer-hero">
+          <div class="sa-hero-top">
+            <span class="sa-avatar lg" [style.--co-color]="c.color || '#c9972e'">
+              {{ tenantInitials(c.name) }}
+            </span>
+            <div class="sa-hero-info">
+              <div class="sa-hero-chips">
+                <span
+                  class="sa-country-code"
+                  [ngClass]="'cc-' + c.countryPack.countryCode.toLowerCase()"
+                >
+                  {{ c.countryPack.countryCode }}
+                </span>
+                <span
+                  class="sa-sector-chip"
+                  [ngClass]="'pack-' + (c.industryPack || 'enterprise_trading')"
+                >
+                  {{ industryLabel(c.industryPack) }}
+                </span>
+              </div>
+              <small>
+                {{ c.countryPack.countryNameAr }} · {{ c.countryPack.currencyCode }} ({{ c.countryPack.currencyDecimals }} منازل) · ضريبة {{ c.countryPack.defaultVatRate }}%
+              </small>
+            </div>
+          </div>
+
+          <div class="sa-hero-progress">
+            <div class="sa-progress-head">
+              <span>الوحدات المفعّلة لهذه الشركة</span>
+              <b>{{ activeModulesCount(c) }} / 13</b>
+            </div>
+            <div class="sa-meter-bar full">
+              <i
+                [class.complete]="activeModulesCount(c) === 13"
+                [style.width.%]="(activeModulesCount(c) / 13) * 100"
+              ></i>
+            </div>
+          </div>
+
+          <div class="sa-hero-actions">
+            <button type="button" class="sa-mini-btn" (click)="applyPresetModules(c)">
+              <svg lucideRepeat [size]="14" aria-hidden="true"></svg>
+              استعادة الافتراضي
+            </button>
+            <button type="button" class="sa-mini-btn accent" (click)="enableAllModules(c)">
+              <svg lucideShieldCheck [size]="14" aria-hidden="true"></svg>
+              تفعيل الكل
+            </button>
+          </div>
+        </div>
+
+        @for (group of moduleGroups; track group.title) {
+          <div class="sa-mod-group">
+            <div class="sa-mod-group-head">
+              <span>{{ group.title }}</span>
+              <span>{{ groupActiveCount(c, group.items) }} / {{ group.items.length }}</span>
+            </div>
+            <div class="sa-mod-list">
+              @for (m of group.items; track m.key) {
+                <div class="sa-mod-row" [class.is-on]="c.modules[m.key]">
+                  <span class="sa-mod-icon">
+                    @switch (m.key) {
+                      @case ('accounting') { <svg lucideBookOpenText [size]="16" aria-hidden="true"></svg> }
+                      @case ('costCenters') { <svg lucideTarget [size]="16" aria-hidden="true"></svg> }
+                      @case ('sales') { <svg lucideReceiptText [size]="16" aria-hidden="true"></svg> }
+                      @case ('purchases') { <svg lucideShoppingBag [size]="16" aria-hidden="true"></svg> }
+                      @case ('treasury') { <svg lucideLandmark [size]="16" aria-hidden="true"></svg> }
+                      @case ('eInvoicing') { <svg lucideQrCode [size]="16" aria-hidden="true"></svg> }
+                      @case ('inventory') { <svg lucidePackage [size]="16" aria-hidden="true"></svg> }
+                      @case ('fixedAssets') { <svg lucideHardDrive [size]="16" aria-hidden="true"></svg> }
+                      @case ('payroll') { <svg lucideUsers [size]="16" aria-hidden="true"></svg> }
+                      @case ('pos') { <svg lucideStore [size]="16" aria-hidden="true"></svg> }
+                      @case ('shifts') { <svg lucideMonitor [size]="16" aria-hidden="true"></svg> }
+                      @case ('serviceDesk') { <svg lucideWrench [size]="16" aria-hidden="true"></svg> }
+                      @case ('aiCopilot') { <svg lucideSparkles [size]="16" aria-hidden="true"></svg> }
+                    }
+                  </span>
+                  <div class="sa-mod-text">
+                    <b>{{ m.label }}</b>
+                    <small>{{ m.desc }}</small>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    [attr.aria-checked]="c.modules[m.key]"
+                    [attr.aria-label]="c.name + ' ' + m.label"
+                    class="switch"
+                    [class.on]="c.modules[m.key]"
+                    (click)="toggle(c, m.key)"
+                  ></button>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="sa-drawer-footer">
+          <button
+            type="button"
+            class="primary-full"
+            [disabled]="company().id === c.id"
+            (click)="t.switchTenant(c.id); close()"
+          >
+            {{ company().id === c.id ? 'أنت داخل هذه الشركة حالياً' : 'الدخول كمدير للشركة' }}
+          </button>
+          <button type="button" class="quiet" (click)="close()">إغلاق</button>
+        </div>
+      </div>
+    </app-sheet>
   }
 </div>

@@ -1,4 +1,5 @@
 import { BaseCurrencyCode, CountryPack } from './localization.models';
+import { CatalogItemType, IndustryPackId } from './industry-pack.models';
 import {
   BundleComponent,
   FifoLayer,
@@ -11,6 +12,7 @@ import {
 } from './inventory.models';
 
 export * from './inventory.models';
+export * from './industry-pack.models';
 
 export type ModuleKey =
   | 'accounting'
@@ -23,13 +25,16 @@ export type ModuleKey =
   | 'costCenters'
   | 'payroll'
   | 'aiCopilot'
-  | 'pos';
+  | 'pos'
+  | 'serviceDesk'
+  | 'shifts';
 
 export interface Tenant {
   id: string;
   name: string;
   nameEn?: string;
   type: 'trading' | 'services' | 'medical';
+  industryPack?: IndustryPackId;
   plan: 'أساسي' | 'أعمال' | 'شركات كبرى';
   active: boolean;
   currency: BaseCurrencyCode;
@@ -77,6 +82,8 @@ export type LineItem = {
   uom?: string;
   uomFactor?: number;
   warehouseId?: string;
+  itemType?: CatalogItemType;
+  deferRevenue?: boolean;
 };
 export type CurrencyCode = 'EGP' | 'SAR' | 'KWD' | 'USD' | 'EUR';
 
@@ -152,6 +159,9 @@ export type Product = {
   isBundle?: boolean;
   bundleComponents?: BundleComponent[];
   fifoLayers?: FifoLayer[];
+  itemType?: CatalogItemType;
+  recipeIngredients?: { sku: string; qty: number; unitLabel?: string }[];
+  subscriptionMeta?: { visits?: number; durationDays?: number; deferRevenue?: boolean };
 };
 
 export type ChequeDirection = 'incoming' | 'outgoing';
@@ -216,6 +226,8 @@ export interface WarehouseTransfer {
   unitCost?: number;
 }
 
+export type OrderMode = 'dine_in' | 'takeaway' | 'delivery';
+
 export interface PosReceipt {
   id: string;
   number: string;
@@ -228,6 +240,69 @@ export interface PosReceipt {
   paymentMethod: 'كاش' | 'فيزا' | 'محفظة إلكترونية';
   cashier: string;
   etaUuid: string;
+  shiftId?: string;
+  orderMode?: OrderMode;
+  tableNumber?: string;
+  deliveryFee?: number;
+  deliveryChannel?: string;
+}
+
+export interface PosShift {
+  id: string;
+  number: string;
+  cashier: string;
+  warehouseId: string;
+  warehouseName: string;
+  openedAt: string;
+  closedAt?: string;
+  openingFloat: number;
+  cashSales: number;
+  cardSales: number;
+  walletSales: number;
+  deliverySales: number;
+  receiptCount: number;
+  expectedCash: number;
+  actualCash?: number;
+  variance?: number;
+  status: 'open' | 'closed';
+  notes?: string;
+  varianceJournalNumber?: string;
+}
+
+export type WorkOrderStatus = 'قيد الانتظار' | 'جاري التنفيذ' | 'جاهز للتسليم' | 'تم الفوترة';
+
+export interface WorkOrder {
+  id: string;
+  number: string;
+  date: string;
+  partyId: string;
+  customerName: string;
+  assetRef: string;
+  technician: string;
+  center: string;
+  items: LineItem[];
+  subtotal: number;
+  vat: number;
+  total: number;
+  status: WorkOrderStatus;
+  notes?: string;
+  invoiceNumber?: string;
+}
+
+export interface CustomerSubscription {
+  id: string;
+  number: string;
+  partyId: string;
+  customerName: string;
+  packageName: string;
+  price: number;
+  startDate: string;
+  endDate: string;
+  totalVisits: number;
+  usedVisits: number;
+  deferred: boolean;
+  status: 'ساري' | 'قرب الانتهاء' | 'منتهي';
+  visitsLog: { date: string; note: string }[];
 }
 export type Staff = { name: string; email: string; role: string; active: boolean };
 
@@ -434,6 +509,9 @@ export interface Book {
   stockSerials: StockSerial[];
   stockMovements: StockMovement[];
   scrapRecords: ScrapRecord[];
+  posShifts: PosShift[];
+  workOrders: WorkOrder[];
+  subscriptions: CustomerSubscription[];
 }
 export interface AuditRecord {
   id: string;

@@ -24,6 +24,7 @@ import { Workspace, ui } from '../../shared/workspace';
 import { InventoryApiService } from '../../core/services/inventory-api.service';
 import {
   BundleComponent,
+  CatalogItemType,
   Product,
   StockBatch,
   StockMovement,
@@ -145,6 +146,11 @@ export class Inventory extends Workspace {
     initialQty: number;
     isBundle: boolean;
     bundleComponents: BundleComponent[];
+    itemType: CatalogItemType;
+    recipeIngredients: { sku: string; qty: number; unitLabel?: string }[];
+    subscriptionVisits: number;
+    subscriptionDays: number;
+    subscriptionDeferred: boolean;
   } = this.emptyProductForm();
 
   warehouseForm: {
@@ -244,6 +250,14 @@ export class Inventory extends Workspace {
     { id: 'batch', name: 'تشغيلة وصلاحية (Batch & Expiry)' },
     { id: 'serial', name: 'رقم تسلسلي (Serial Number)' },
   ];
+  readonly itemTypeOpts = [
+    { id: 'stock', name: 'صنف مخزني (Stock)' },
+    { id: 'service', name: 'خدمة / مصنعية (Service)' },
+    { id: 'recipe', name: 'وصفة F&B بمكونات (Recipe)' },
+    { id: 'subscription', name: 'باقة / اشتراك (Subscription)' },
+  ];
+  itemTypeLabel = (t?: CatalogItemType) =>
+    ({ stock: 'مخزني', service: 'خدمة', recipe: 'وصفة F&B', subscription: 'اشتراك' }[t ?? 'stock']);
   readonly creditAccOpts = [
     { id: 'ap', name: 'موردون تجاريون (2101)' },
     { id: 'other', name: 'إيرادات/تسويات أخرى (4201)' },
@@ -546,6 +560,11 @@ export class Inventory extends Workspace {
       initialQty: 0,
       isBundle: false,
       bundleComponents: [] as BundleComponent[],
+      itemType: 'stock' as CatalogItemType,
+      recipeIngredients: [] as { sku: string; qty: number; unitLabel?: string }[],
+      subscriptionVisits: 10,
+      subscriptionDays: 365,
+      subscriptionDeferred: true,
     };
   }
 
@@ -710,8 +729,21 @@ export class Inventory extends Workspace {
       initialQty: p.qty,
       isBundle: !!p.isBundle,
       bundleComponents: structuredClone(p.bundleComponents ?? []),
+      itemType: (p.itemType ?? 'stock') as CatalogItemType,
+      recipeIngredients: structuredClone(p.recipeIngredients ?? []),
+      subscriptionVisits: p.subscriptionMeta?.visits ?? 10,
+      subscriptionDays: p.subscriptionMeta?.durationDays ?? 365,
+      subscriptionDeferred: p.subscriptionMeta?.deferRevenue ?? true,
     };
     this.modal.set('product');
+  }
+
+  addRecipeRow() {
+    const firstSku = this.book().products.find((p) => (p.itemType ?? 'stock') === 'stock')?.sku ?? '';
+    this.productForm.recipeIngredients.push({ sku: firstSku, qty: 1, unitLabel: '' });
+  }
+  removeRecipeRow(idx: number) {
+    this.productForm.recipeIngredients.splice(idx, 1);
   }
 
   addBundleRow() {
@@ -728,6 +760,16 @@ export class Inventory extends Workspace {
       this.invApi.saveProduct({
         ...this.productForm,
         bundleComponents: this.productForm.isBundle ? this.productForm.bundleComponents : undefined,
+        recipeIngredients:
+          this.productForm.itemType === 'recipe' ? this.productForm.recipeIngredients : undefined,
+        subscriptionMeta:
+          this.productForm.itemType === 'subscription'
+            ? {
+                visits: this.productForm.subscriptionVisits,
+                durationDays: this.productForm.subscriptionDays,
+                deferRevenue: this.productForm.subscriptionDeferred,
+              }
+            : undefined,
       }),
     );
     if (res.data) this.close();

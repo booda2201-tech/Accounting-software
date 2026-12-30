@@ -3,8 +3,10 @@ import {
   Book,
   BudgetLine,
   BundleComponent,
+  CatalogItemType,
   Cheque,
   CurrencyCode,
+  CustomerSubscription,
   Employee,
   EmployeeCustody,
   EtaSubmission,
@@ -14,9 +16,11 @@ import {
   JournalLine,
   LineItem,
   OperatingExpense,
+  OrderMode,
   PayrollLine,
   PayrollRun,
   PosReceipt,
+  PosShift,
   Product,
   PurchaseOrder,
   RecurringSchedule,
@@ -28,6 +32,8 @@ import {
   TrackingMode,
   Voucher,
   Warehouse,
+  WorkOrder,
+  WorkOrderStatus,
   WarehouseTransfer,
   WarehouseType,
 } from '../models/accounting.models';
@@ -584,6 +590,9 @@ export class AccountingEngineService {
     const movements = [...b.stockMovements];
     const patch: Partial<Book> = { invoices };
     let cogsTotal = 0;
+    let serviceRevTotal = 0;
+    let deferredRevTotal = 0;
+    const newSubs: CustomerSubscription[] = [];
 
     if (kind === 'purchase') {
       for (const item of convertedItems) {
@@ -610,36 +619,90 @@ export class AccountingEngineService {
     } else if (kind === 'sale') {
       for (const item of convertedItems) {
         const whId = item.warehouseId ?? targetWh.id;
-        cogsTotal = round(
-          cogsTotal +
-            this.deductFromWarehouse(
-              products,
-              b.warehouses,
-              batches,
-              serials,
-              movements,
-              item.sku || item.name.trim(),
-              item.qty,
-              whId,
-              number,
-              'SALE',
-              date,
-              'فاتورة مبيعات · ' + party.name,
-              {
-                uomFactor: item.uomFactor ?? 1,
-                uom: item.uom,
-                invoiceNumber: number,
-                customerName: party.name,
-              },
-            ),
-          d,
+        const matchedProd = products.find(
+          (p) => (item.sku && p.sku === item.sku) || p.name === item.name.trim(),
         );
+        const itemType = item.itemType ?? matchedProd?.itemType ?? 'stock';
+        const lineSub = round(item.qty * item.price, d);
+
+        if (itemType === 'service') {
+          serviceRevTotal = round(serviceRevTotal + lineSub, d);
+        } else if (itemType === 'subscription') {
+          const defer = item.deferRevenue ?? matchedProd?.subscriptionMeta?.deferRevenue ?? true;
+          if (defer) deferredRevTotal = round(deferredRevTotal + lineSub, d);
+          else serviceRevTotal = round(serviceRevTotal + lineSub, d);
+          const days = matchedProd?.subscriptionMeta?.durationDays ?? 365;
+          const totalVisits = matchedProd?.subscriptionMeta?.visits ?? 10;
+          newSubs.push({
+            id: `SUB-${number}-${newSubs.length + 1}`,
+            number: `SUB-${b.subscriptions.length + newSubs.length + 301}`,
+            partyId: party.id,
+            customerName: party.name,
+            packageName: item.name,
+            price: lineSub,
+            startDate: date,
+            endDate: new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10),
+            totalVisits,
+            usedVisits: 0,
+            deferred: defer,
+            status: 'ساري',
+            visitsLog: [],
+          });
+        } else if (itemType === 'recipe' && matchedProd?.recipeIngredients?.length) {
+          for (const ing of matchedProd.recipeIngredients) {
+            cogsTotal = round(
+              cogsTotal +
+                this.deductFromWarehouse(
+                  products,
+                  b.warehouses,
+                  batches,
+                  serials,
+                  movements,
+                  ing.sku,
+                  ing.qty * item.qty,
+                  whId,
+                  number,
+                  'SALE',
+                  date,
+                  `استهلاك وصفة (${matchedProd.name}) · ${party.name}`,
+                  { uomFactor: 1, uom: ing.unitLabel },
+                ),
+              d,
+            );
+          }
+        } else {
+          cogsTotal = round(
+            cogsTotal +
+              this.deductFromWarehouse(
+                products,
+                b.warehouses,
+                batches,
+                serials,
+                movements,
+                item.sku || item.name.trim(),
+                item.qty,
+                whId,
+                number,
+                'SALE',
+                date,
+                'فاتورة مبيعات · ' + party.name,
+                {
+                  uomFactor: item.uomFactor ?? 1,
+                  uom: item.uom,
+                  invoiceNumber: number,
+                  customerName: party.name,
+                },
+              ),
+            d,
+          );
+        }
       }
       doc.cogsTotal = cogsTotal;
       patch.products = products;
       patch.stockBatches = batches;
       patch.stockSerials = serials;
       patch.stockMovements = movements;
+      if (newSubs.length) patch.subscriptions = [...newSubs, ...b.subscriptions];
     }
     // Automatically queue e-invoicing document for sales when provider is ETA or ZATCA
     const provider = this.pack().eInvoicingProvider;
@@ -672,12 +735,18 @@ export class AccountingEngineService {
       };
       patch.etaSubmissions = [qDoc, ...b.etaSubmissions];
     }
-    const jLines: JournalLine[] = [
-      ...invoiceLines(doc),
-      ...(kind === 'sale' && cogsTotal > 0
-        ? [line('expense', cogsTotal, 0, center), line('inventory', 0, cogsTotal)]
-        : []),
-    ];
+    const goodsRev = Math.max(0, round(doc.subtotal - serviceRevTotal - deferredRevTotal, d));
+    const jLines: JournalLine[] =
+      kind === 'sale'
+        ? [
+            line('ar', doc.total),
+            ...(goodsRev > 0 ? [line('sales', 0, goodsRev, center)] : []),
+            ...(serviceRevTotal > 0 ? [line('serviceRevenue', 0, serviceRevTotal, center)] : []),
+            ...(deferredRevTotal > 0 ? [line('deferredRevenue', 0, deferredRevTotal, center)] : []),
+            ...(doc.vat > 0 ? [line('vat', 0, doc.vat)] : []),
+            ...(cogsTotal > 0 ? [line('expense', cogsTotal, 0, center), line('inventory', 0, cogsTotal)] : []),
+          ]
+        : invoiceLines(doc);
     return this.record(
       number,
       (kind === 'sale' ? 'فاتورة مبيعات وتكلفة · ' : 'فاتورة مشتريات · ') + party.name,
@@ -1971,6 +2040,9 @@ export class AccountingEngineService {
     bundleComponents?: BundleComponent[];
     etaCode?: string;
     taxType?: 'T1' | 'T4';
+    itemType?: CatalogItemType;
+    recipeIngredients?: { sku: string; qty: number; unitLabel?: string }[];
+    subscriptionMeta?: { visits?: number; durationDays?: number; deferRevenue?: boolean };
   }): Product | false {
     const b = this.t.book();
     const d = this.dec();
@@ -2008,6 +2080,15 @@ export class AccountingEngineService {
           bundleComponents: input.isBundle ? (input.bundleComponents ?? []).filter((c) => c.sku && c.qty > 0) : undefined,
           etaCode: input.etaCode?.trim() || old.etaCode,
           taxType: input.taxType ?? old.taxType ?? 'T1',
+          itemType: input.itemType ?? old.itemType ?? 'stock',
+          recipeIngredients:
+            (input.itemType ?? old.itemType) === 'recipe'
+              ? (input.recipeIngredients ?? old.recipeIngredients ?? []).filter((i) => i.sku && i.qty > 0)
+              : undefined,
+          subscriptionMeta:
+            (input.itemType ?? old.itemType) === 'subscription'
+              ? input.subscriptionMeta ?? old.subscriptionMeta
+              : undefined,
         },
         b.warehouses,
       );
@@ -2016,25 +2097,27 @@ export class AccountingEngineService {
       return updated;
     }
 
+    const itemType: CatalogItemType = input.itemType ?? 'stock';
+    const isNonStock = itemType === 'service' || itemType === 'subscription';
     const sku = input.sku?.trim() || `${prefix}-${200 + b.products.length + 1}`;
-    const initQty = Math.max(0, Math.round(Number(input.initialQty) || 0));
+    const initQty = isNonStock ? 999 : Math.max(0, Math.round(Number(input.initialQty) || 0));
     const newProd: Product = this.syncProductQty(
       {
         sku,
         name: input.name.trim(),
         category: input.category?.trim() || 'عام',
         barcode: input.barcode?.trim() || `629${String(Date.now()).slice(-7)}`,
-        baseUom: input.baseUom?.trim() || 'قطعة',
+        baseUom: input.baseUom?.trim() || (itemType === 'service' ? 'خدمة' : itemType === 'subscription' ? 'باقة' : 'قطعة'),
         secondaryUom: input.secondaryUom?.trim() || undefined,
         uomFactor: input.secondaryUom?.trim()
           ? Math.max(2, Math.round(Number(input.uomFactor) || 1))
           : undefined,
-        trackingMode: input.trackingMode ?? 'none',
+        trackingMode: isNonStock ? 'none' : (input.trackingMode ?? 'none'),
         qty: initQty,
-        price: cost,
+        price: itemType === 'service' || itemType === 'subscription' ? 0 : cost,
         salePrice,
-        minimum: Math.max(0, Math.round(Number(input.minimum) || 5)),
-        maxStock: Math.max(0, Math.round(Number(input.maxStock) || 100)),
+        minimum: isNonStock ? 0 : Math.max(0, Math.round(Number(input.minimum) || 5)),
+        maxStock: isNonStock ? 999 : Math.max(0, Math.round(Number(input.maxStock) || 100)),
         reservedQty: 0,
         warehouse: wh.name,
         warehouseQty: { [wh.id]: initQty },
@@ -2042,15 +2125,19 @@ export class AccountingEngineService {
         bundleComponents: input.isBundle ? (input.bundleComponents ?? []).filter((c) => c.sku && c.qty > 0) : undefined,
         etaCode: input.etaCode?.trim(),
         taxType: input.taxType ?? 'T1',
+        itemType,
+        recipeIngredients:
+          itemType === 'recipe' ? (input.recipeIngredients ?? []).filter((i) => i.sku && i.qty > 0) : undefined,
+        subscriptionMeta: itemType === 'subscription' ? input.subscriptionMeta : undefined,
         fifoLayers:
-          initQty > 0
+          !isNonStock && initQty > 0
             ? [{ id: crypto.randomUUID(), date: this.t.date(), qty: initQty, unitCost: cost, ref: 'OPEN-' + sku, warehouseId: wh.id }]
             : [],
       },
       b.warehouses,
     );
     const movements = [...b.stockMovements];
-    if (initQty > 0) {
+    if (!isNonStock && initQty > 0) {
       movements.unshift({
         id: crypto.randomUUID(),
         date: this.t.date(),
@@ -2612,12 +2699,13 @@ export class AccountingEngineService {
     return po;
   }
 
-  // ==================== 12. Quick Cashier POS Checkout ====================
+  // ==================== 12. Quick Cashier POS Checkout, Shifts & Z-Report ====================
   checkoutPos(
     items: LineItem[],
     discount: number,
     paymentMethod: 'كاش' | 'فيزا' | 'محفظة إلكترونية',
     warehouseId?: string,
+    opts?: { orderMode?: OrderMode; tableNumber?: string; deliveryFee?: number; deliveryChannel?: string },
   ): PosReceipt | null {
     const b = this.t.book();
     const d = this.dec();
@@ -2629,9 +2717,10 @@ export class AccountingEngineService {
     }
     const rawSub = this.s(items.map((i) => round(i.qty * i.price, d)));
     const safeDisc = Math.max(0, Math.min(round(discount || 0, d), rawSub));
+    const deliveryFee = opts?.orderMode === 'delivery' ? Math.max(0, round(opts.deliveryFee || 0, d)) : 0;
     const subtotal = round(rawSub - safeDisc, d);
     const vat = vr > 0 ? round(subtotal * (vr / 100), d) : 0;
-    const total = round(subtotal + vat, d);
+    const total = round(subtotal + vat + deliveryFee, d);
     const number = 'POSR-2026-' + (201 + b.posReceipts.length);
     const uuid =
       provider === 'ZATCA'
@@ -2642,6 +2731,7 @@ export class AccountingEngineService {
     const nowStr = new Date().toLocaleString('sv-SE').slice(0, 16);
     const date = this.t.date();
     const wh = this.findWarehouse(b, warehouseId);
+    const activeShift = b.posShifts.find((s) => s.status === 'open');
     const receipt: PosReceipt = {
       id: number,
       number,
@@ -2652,39 +2742,81 @@ export class AccountingEngineService {
       vat,
       total,
       paymentMethod,
-      cashier: b.users[0]?.name ?? 'الكاشير',
+      cashier: activeShift?.cashier ?? b.users[0]?.name ?? 'الكاشير',
       etaUuid: uuid,
+      shiftId: activeShift?.id,
+      orderMode: opts?.orderMode,
+      tableNumber: opts?.orderMode === 'dine_in' ? opts.tableNumber : undefined,
+      deliveryFee: deliveryFee > 0 ? deliveryFee : undefined,
+      deliveryChannel: opts?.orderMode === 'delivery' ? opts.deliveryChannel : undefined,
     };
     const products = b.products.map((p) => ({ ...p, warehouseQty: { ...(p.warehouseQty ?? {}) } }));
     const batches = b.stockBatches.map((bt) => ({ ...bt }));
     const serials = b.stockSerials.map((sr) => ({ ...sr }));
     const movements = [...b.stockMovements];
     let cogsTotal = 0;
+    let serviceRev = 0;
+    let deferredRev = 0;
     for (const item of items) {
-      cogsTotal = round(
-        cogsTotal +
-          this.deductFromWarehouse(
-            products,
-            b.warehouses,
-            batches,
-            serials,
-            movements,
-            item.sku || item.name,
-            item.qty,
-            item.warehouseId ?? wh.id,
-            number,
-            'SALE',
-            date,
-            `إيصال نقطة بيع (${paymentMethod})`,
-            {
-              uomFactor: item.uomFactor ?? 1,
-              uom: item.uom,
-              invoiceNumber: number,
-              customerName: 'عميل نقطة بيع (POS)',
-            },
-          ),
-        d,
-      );
+      const matchedProd = products.find((p) => (item.sku && p.sku === item.sku) || p.name === item.name);
+      const itemType = item.itemType ?? matchedProd?.itemType ?? 'stock';
+      const lineSub = round(item.qty * item.price, d);
+      if (itemType === 'service') {
+        serviceRev = round(serviceRev + lineSub, d);
+      } else if (itemType === 'subscription') {
+        if (item.deferRevenue ?? matchedProd?.subscriptionMeta?.deferRevenue ?? true) {
+          deferredRev = round(deferredRev + lineSub, d);
+        } else {
+          serviceRev = round(serviceRev + lineSub, d);
+        }
+      } else if (itemType === 'recipe' && matchedProd?.recipeIngredients?.length) {
+        for (const ing of matchedProd.recipeIngredients) {
+          cogsTotal = round(
+            cogsTotal +
+              this.deductFromWarehouse(
+                products,
+                b.warehouses,
+                batches,
+                serials,
+                movements,
+                ing.sku,
+                ing.qty * item.qty,
+                item.warehouseId ?? wh.id,
+                number,
+                'SALE',
+                date,
+                `وصفة (${matchedProd.name}) · POS`,
+                { uomFactor: 1, uom: ing.unitLabel },
+              ),
+            d,
+          );
+        }
+      } else {
+        cogsTotal = round(
+          cogsTotal +
+            this.deductFromWarehouse(
+              products,
+              b.warehouses,
+              batches,
+              serials,
+              movements,
+              item.sku || item.name,
+              item.qty,
+              item.warehouseId ?? wh.id,
+              number,
+              'SALE',
+              date,
+              `إيصال نقطة بيع (${paymentMethod})`,
+              {
+                uomFactor: item.uomFactor ?? 1,
+                uom: item.uom,
+                invoiceNumber: number,
+                customerName: 'عميل نقطة بيع (POS)',
+              },
+            ),
+          d,
+        );
+      }
     }
     const nextSubmissions = [...b.etaSubmissions];
     if (provider === 'ETA' || provider === 'ZATCA') {
@@ -2715,19 +2847,36 @@ export class AccountingEngineService {
           : {}),
       });
     }
+    const posShifts = activeShift
+      ? b.posShifts.map((s) => {
+          if (s.id !== activeShift.id) return s;
+          const cashAdd = paymentMethod === 'كاش' ? total : 0;
+          const cardAdd = paymentMethod === 'فيزا' ? total : 0;
+          const walletAdd = paymentMethod === 'محفظة إلكترونية' ? total : 0;
+          const delAdd = opts?.orderMode === 'delivery' ? total : 0;
+          const nextCash = round(s.cashSales + cashAdd, d);
+          return {
+            ...s,
+            cashSales: nextCash,
+            cardSales: round(s.cardSales + cardAdd, d),
+            walletSales: round(s.walletSales + walletAdd, d),
+            deliverySales: round(s.deliverySales + delAdd, d),
+            receiptCount: s.receiptCount + 1,
+            expectedCash: round(s.openingFloat + nextCash, d),
+          };
+        })
+      : b.posShifts;
     const debitAcc = paymentMethod === 'كاش' ? 'cash' : 'bank';
-    const msg =
-      provider === 'ZATCA'
-        ? `تم إصدار الإيصال ${number} وترحيل التكلفة وإضافته لـ ZATCA`
-        : provider === 'ETA'
-          ? `تم إصدار الإيصال ${number} وترحيل التكلفة وإضافته لـ ETA`
-          : `تم إصدار الإيصال ${number} وترحيل القيد والتكلفة بنجاح`;
+    const goodsRev = Math.max(0, round(subtotal - serviceRev - deferredRev, d));
     const ok = this.record(
       number,
       `إيصال نقطة بيع (${paymentMethod}) · ${number}`,
       [
         line(debitAcc, total),
-        line('sales', 0, subtotal),
+        ...(goodsRev > 0 ? [line('sales', 0, goodsRev)] : []),
+        ...(serviceRev > 0 ? [line('serviceRevenue', 0, serviceRev)] : []),
+        ...(deferredRev > 0 ? [line('deferredRevenue', 0, deferredRev)] : []),
+        ...(deliveryFee > 0 ? [line('other', 0, deliveryFee)] : []),
         ...(vat > 0 ? [line('vat', 0, vat)] : []),
         ...(cogsTotal > 0 ? [line('expense', cogsTotal, 0, wh.center), line('inventory', 0, cogsTotal)] : []),
       ],
@@ -2738,9 +2887,258 @@ export class AccountingEngineService {
         stockMovements: movements,
         posReceipts: [receipt, ...b.posReceipts],
         etaSubmissions: nextSubmissions,
+        posShifts,
       },
-      msg,
+      `تم إصدار الإيصال ${number} وترحيل القيد بنجاح`,
     );
     return ok ? receipt : null;
+  }
+
+  openPosShift(cashier: string, openingFloat: number, warehouseId: string): PosShift | false {
+    const b = this.t.book();
+    const d = this.dec();
+    if (b.posShifts.some((s) => s.status === 'open')) {
+      this.reject('توجد وردية مفتوحة حالياً، أغلقها أولاً قبل فتح وردية جديدة');
+      return false;
+    }
+    const wh = this.findWarehouse(b, warehouseId);
+    const flt = round(Math.max(0, Number(openingFloat) || 0), d);
+    const prefix = b.products[0]?.sku.split('-')[0] || 'SHF';
+    const num = `SHF-${prefix}-${101 + b.posShifts.length}`;
+    const shift: PosShift = {
+      id: num,
+      number: num,
+      cashier: cashier.trim() || b.users[0]?.name || 'الكاشير',
+      warehouseId: wh.id,
+      warehouseName: wh.name,
+      openedAt: new Date().toLocaleString('sv-SE').slice(0, 16),
+      openingFloat: flt,
+      cashSales: 0,
+      cardSales: 0,
+      walletSales: 0,
+      deliverySales: 0,
+      receiptCount: 0,
+      expectedCash: flt,
+      status: 'open',
+    };
+    this.t.save(
+      { posShifts: [shift, ...b.posShifts] },
+      'فتح وردية كاشير',
+      num,
+      `تم فتح الوردية ${num} بعُهدة ${this.fmt(flt)}`,
+    );
+    return shift;
+  }
+
+  closePosShift(actualCash: number, notes?: string): PosShift | false {
+    const b = this.t.book();
+    const d = this.dec();
+    const open = b.posShifts.find((s) => s.status === 'open');
+    if (!open) {
+      this.reject('لا توجد وردية مفتوحة لإغلاقها');
+      return false;
+    }
+    const actual = round(Math.max(0, Number(actualCash) || 0), d);
+    const variance = round(actual - open.expectedCash, d);
+    const closedAt = new Date().toLocaleString('sv-SE').slice(0, 16);
+    const closed: PosShift = {
+      ...open,
+      closedAt,
+      actualCash: actual,
+      variance,
+      status: 'closed',
+      notes: notes?.trim(),
+      varianceJournalNumber: Math.abs(variance) >= this.tol() ? 'JV-' + open.number : undefined,
+    };
+    const nextShifts = b.posShifts.map((s) => (s.id === open.id ? closed : s));
+    if (Math.abs(variance) >= this.tol()) {
+      const absVar = Math.abs(variance);
+      const jLines: JournalLine[] =
+        variance < 0
+          ? [line('cashVariance', absVar), line('cash', 0, absVar)]
+          : [line('cash', absVar), line('other', 0, absVar)];
+      const ok = this.record(
+        closed.varianceJournalNumber!,
+        `تسوية فرق وردية ${open.number} (${variance < 0 ? 'عجز' : 'زيادة'})`,
+        jLines,
+        { posShifts: nextShifts },
+        `تم إغلاق الوردية ${open.number} وترحيل تسوية ${variance < 0 ? 'العجز' : 'الزيادة'}`,
+      );
+      return ok ? closed : false;
+    }
+    this.t.save(
+      { posShifts: nextShifts },
+      'إغلاق وردية كاشير (Z-Report)',
+      open.number,
+      `تم إغلاق الوردية ${open.number} بدون فروق`,
+    );
+    return closed;
+  }
+
+  // ==================== 13. Service Desk: Work Orders & Subscriptions ====================
+  createWorkOrder(input: {
+    partyId: string;
+    assetRef: string;
+    technician: string;
+    center: string;
+    items: LineItem[];
+    notes?: string;
+  }): WorkOrder | false {
+    const b = this.t.book();
+    const d = this.dec();
+    const vr = this.vatRate();
+    const party = b.parties.find((p) => p.id === input.partyId && !p.vendor);
+    const validItems = (input.items ?? []).filter((i) => i.name.trim() && i.qty > 0 && i.price > 0);
+    if (!party || !validItems.length) {
+      this.reject('اختر العميل وأضف بنداً واحداً على الأقل بأمر الشغل');
+      return false;
+    }
+    const prefix = b.products[0]?.sku.split('-')[0] || 'WO';
+    const num = `WO-${prefix}-${401 + b.workOrders.length}`;
+    const wo: WorkOrder = {
+      id: num,
+      number: num,
+      date: this.t.date(),
+      partyId: party.id,
+      customerName: party.name,
+      assetRef: input.assetRef.trim() || '—',
+      technician: input.technician.trim() || b.users[0]?.name || 'الفني',
+      center: input.center || b.centers[0] || '',
+      items: validItems,
+      ...amounts(validItems, vr, d),
+      status: 'قيد الانتظار',
+      notes: input.notes?.trim(),
+    };
+    this.t.save({ workOrders: [wo, ...b.workOrders] }, 'إنشاء أمر شغل', num, `تم فتح أمر الشغل ${num}`);
+    return wo;
+  }
+
+  updateWorkOrderStatus(id: string, status: WorkOrderStatus): boolean {
+    const b = this.t.book();
+    const exists = b.workOrders.find((w) => w.id === id);
+    if (!exists || exists.status === 'تم الفوترة') return false;
+    const workOrders = b.workOrders.map((w) => (w.id === id ? { ...w, status } : w));
+    this.t.save({ workOrders }, 'تحديث حالة أمر شغل', `${exists.number} → ${status}`);
+    return true;
+  }
+
+  invoiceWorkOrder(id: string): boolean {
+    const b = this.t.book();
+    const wo = b.workOrders.find((w) => w.id === id);
+    if (!wo || wo.status === 'تم الفوترة') return false;
+    const ok = this.issue('sale', wo.partyId, wo.items, wo.center);
+    if (!ok) return false;
+    const invNumber = this.t.book().invoices[0]?.number ?? '';
+    const workOrders = this.t.book().workOrders.map((w) =>
+      w.id === id ? { ...w, status: 'تم الفوترة' as const, invoiceNumber: invNumber } : w,
+    );
+    this.t.save(
+      { workOrders },
+      'فوترة أمر شغل',
+      `${wo.number} → ${invNumber}`,
+      `تم إصدار الفاتورة ${invNumber} وإغلاق أمر الشغل ${wo.number}`,
+    );
+    return true;
+  }
+
+  createSubscription(input: {
+    partyId: string;
+    packageName: string;
+    price: number;
+    totalVisits: number;
+    durationDays: number;
+    deferred: boolean;
+    paymentAccount: 'cash' | 'bank' | 'ar';
+  }): CustomerSubscription | false {
+    const b = this.t.book();
+    const d = this.dec();
+    const vr = this.vatRate();
+    const party = b.parties.find((p) => p.id === input.partyId && !p.vendor);
+    const price = round(Math.max(0, Number(input.price) || 0), d);
+    if (!party || !input.packageName?.trim() || price <= 0) {
+      this.reject('أكمل بيانات العميل واسم الباقة والقيمة');
+      return false;
+    }
+    const vat = vr > 0 ? round(price * (vr / 100), d) : 0;
+    const total = round(price + vat, d);
+    const startDate = this.t.date();
+    const days = Math.max(1, Math.round(Number(input.durationDays) || 365));
+    const endDate = new Date(Date.parse(startDate) + days * 86400000).toISOString().slice(0, 10);
+    const prefix = b.products[0]?.sku.split('-')[0] || 'SUB';
+    const num = `SUB-${prefix}-${301 + b.subscriptions.length}`;
+    const sub: CustomerSubscription = {
+      id: num,
+      number: num,
+      partyId: party.id,
+      customerName: party.name,
+      packageName: input.packageName.trim(),
+      price,
+      startDate,
+      endDate,
+      totalVisits: Math.max(1, Math.round(Number(input.totalVisits) || 1)),
+      usedVisits: 0,
+      deferred: !!input.deferred,
+      status: 'ساري',
+      visitsLog: [],
+    };
+    const revAcc = input.deferred ? 'deferredRevenue' : 'serviceRevenue';
+    const ok = this.record(
+      num,
+      `اشتراك باقة (${sub.packageName}) · ${party.name}`,
+      [
+        line(input.paymentAccount, total),
+        line(revAcc, 0, price),
+        ...(vat > 0 ? [line('vat', 0, vat)] : []),
+      ],
+      { subscriptions: [sub, ...b.subscriptions] },
+      `تم تفعيل الاشتراك ${num} للعميل ${party.name}`,
+    );
+    return ok ? sub : false;
+  }
+
+  consumeSubscriptionVisit(id: string, note = 'زيارة / استخدام باقة'): boolean {
+    const b = this.t.book();
+    const sub = b.subscriptions.find((s) => s.id === id);
+    if (!sub || sub.usedVisits >= sub.totalVisits) {
+      return this.reject('تم استهلاك جميع زيارات هذا الاشتراك');
+    }
+    const usedVisits = sub.usedVisits + 1;
+    const remaining = sub.totalVisits - usedVisits;
+    const status: CustomerSubscription['status'] =
+      remaining === 0 ? 'منتهي' : remaining <= 1 ? 'قرب الانتهاء' : 'ساري';
+    const visitsLog = [{ date: new Date().toLocaleString('sv-SE').slice(0, 16), note }, ...sub.visitsLog];
+    const subscriptions = b.subscriptions.map((s) =>
+      s.id === id ? { ...s, usedVisits, status, visitsLog } : s,
+    );
+    this.t.save(
+      { subscriptions },
+      'تسجيل زيارة اشتراك',
+      `${sub.number} (${usedVisits}/${sub.totalVisits})`,
+      `تم تسجيل زيارة جديدة للباقة ${sub.number}`,
+    );
+    return true;
+  }
+
+  renewSubscription(id: string): boolean {
+    const b = this.t.book();
+    const d = this.dec();
+    const vr = this.vatRate();
+    const sub = b.subscriptions.find((s) => s.id === id);
+    if (!sub) return false;
+    const startDate = this.t.date();
+    const endDate = new Date(Date.parse(startDate) + 365 * 86400000).toISOString().slice(0, 10);
+    const vat = vr > 0 ? round(sub.price * (vr / 100), d) : 0;
+    const total = round(sub.price + vat, d);
+    const revAcc = sub.deferred ? 'deferredRevenue' : 'serviceRevenue';
+    const subscriptions = b.subscriptions.map((s) =>
+      s.id === id ? { ...s, usedVisits: 0, startDate, endDate, status: 'ساري' as const } : s,
+    );
+    return this.record(
+      'REN-' + sub.number,
+      `تجديد اشتراك (${sub.packageName}) · ${sub.customerName}`,
+      [line('ar', total), line(revAcc, 0, sub.price), ...(vat > 0 ? [line('vat', 0, vat)] : [])],
+      { subscriptions },
+      `تم تجديد الاشتراك ${sub.number} لعام جديد`,
+    );
   }
 }
